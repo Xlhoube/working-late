@@ -11,8 +11,8 @@ android {
     applicationId = "com.xlhoube.workinglate"
     minSdk = 26
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.0.1"
+    versionCode = 3
+    versionName = "1.0.2"
   }
 
   buildTypes {
@@ -29,7 +29,7 @@ android {
   buildFeatures {
     compose = true
     aidl = false
-    buildConfig = false
+    buildConfig = true
     shaders = false
   }
 

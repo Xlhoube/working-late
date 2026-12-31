@@ -111,4 +111,35 @@ class OvertimeLogicTest {
     assertEquals(2, jsonImported.entries.size)
     assertEquals(schedule, jsonImported.schedule)
   }
+
+  @Test
+  fun updateChecker_comparesVersionsAndParsesChangelog() {
+    assertTrue(com.xlhoube.workinglate.data.UpdateChecker.isNewerVersion("v1.0.2", "1.0.1"))
+    assertTrue(com.xlhoube.workinglate.data.UpdateChecker.isNewerVersion("v1.1.0", "1.0.9"))
+    assertEquals(false, com.xlhoube.workinglate.data.UpdateChecker.isNewerVersion("v1.0.1", "1.0.1"))
+    assertEquals(false, com.xlhoube.workinglate.data.UpdateChecker.isNewerVersion("v1.0.0", "1.0.1"))
+
+    val sampleReleaseJson = """
+      {
+        "tag_name": "v1.0.2",
+        "name": "Working Late v1.0.2",
+        "body": "- Pop-up de atualizações com changelog",
+        "html_url": "https://github.com/Xlhoube/working-late/releases/tag/v1.0.2",
+        "assets": [
+          {
+            "name": "working-late-v1.0.2.apk",
+            "browser_download_url": "https://github.com/Xlhoube/working-late/releases/download/v1.0.2/working-late-v1.0.2.apk"
+          }
+        ]
+      }
+    """.trimIndent()
+
+    val info = com.xlhoube.workinglate.data.UpdateChecker.parseUpdateIfNewer(sampleReleaseJson, "1.0.1")
+    assertEquals("v1.0.2", info?.versionTag)
+    assertEquals("- Pop-up de atualizações com changelog", info?.changelog)
+    assertEquals(
+      "https://github.com/Xlhoube/working-late/releases/download/v1.0.2/working-late-v1.0.2.apk",
+      info?.downloadUrl,
+    )
+  }
 }

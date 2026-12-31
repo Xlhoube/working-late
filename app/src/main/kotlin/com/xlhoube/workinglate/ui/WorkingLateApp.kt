@@ -2,6 +2,7 @@ package com.xlhoube.workinglate.ui
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -12,11 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -71,6 +75,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
   val entries by vm.entries.collectAsState()
   val filter by vm.selectedFilter.collectAsState()
   val statusMessage by vm.statusMessage.collectAsState()
+  val availableUpdate by vm.availableUpdate.collectAsState()
 
   val snackbarHostState = remember { SnackbarHostState() }
 
@@ -242,6 +247,54 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
         }
       }
     }
+  }
+
+  // Update Available Pop-up
+  availableUpdate?.let { update ->
+    AlertDialog(
+      onDismissRequest = { vm.dismissUpdate() },
+      title = {
+        Text(
+          text = "Nova atualização (${update.versionTag})",
+          fontWeight = FontWeight.SemiBold,
+        )
+      },
+      text = {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 300.dp)
+            .verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Text(
+            text = "O que foi atualizado:",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Text(
+            text = update.changelog,
+            style = MaterialTheme.typography.bodyMedium,
+          )
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+            context.startActivity(intent)
+            vm.dismissUpdate()
+          }
+        ) {
+          Text("Atualizar")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { vm.dismissUpdate() }) {
+          Text("Mais tarde")
+        }
+      },
+    )
   }
 
   // Quick Punch Dialog

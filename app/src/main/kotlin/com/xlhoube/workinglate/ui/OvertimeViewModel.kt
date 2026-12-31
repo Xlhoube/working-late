@@ -2,8 +2,12 @@ package com.xlhoube.workinglate.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.xlhoube.workinglate.BuildConfig
+import com.xlhoube.workinglate.data.AppUpdateInfo
 import com.xlhoube.workinglate.data.ExportImportManager
 import com.xlhoube.workinglate.data.OvertimeRepository
+import com.xlhoube.workinglate.data.UpdateChecker
 import com.xlhoube.workinglate.domain.OvertimeCalculator
 import com.xlhoube.workinglate.domain.OvertimeEntry
 import com.xlhoube.workinglate.domain.OvertimeType
@@ -15,6 +19,7 @@ import java.time.YearMonth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 enum class EntryFilter(val labelPt: String) {
   ALL("Todos"),
@@ -34,6 +39,19 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
 
   private val _statusMessage = MutableStateFlow<String?>(null)
   val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+  private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+  val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
+
+  init {
+    viewModelScope.launch {
+      _availableUpdate.value = UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+    }
+  }
+
+  fun dismissUpdate() {
+    _availableUpdate.value = null
+  }
 
   fun setFilter(filter: EntryFilter) {
     _selectedFilter.value = filter
