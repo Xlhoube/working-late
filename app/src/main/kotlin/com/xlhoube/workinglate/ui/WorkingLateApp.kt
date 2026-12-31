@@ -292,25 +292,16 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
       },
       confirmButton = {
         Button(
-          enabled = !isDownloadingUpdate,
           onClick = {
-            vm.downloadUpdate(
-              update = update,
-              onApkReady = { apkFile -> installApk(context, apkFile) },
-              onFallbackUrl = { url ->
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-              },
-            )
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl)))
+            vm.dismissUpdate()
           },
         ) {
-          Text(if (isDownloadingUpdate) "A transferir..." else "Atualizar")
+          Text("Atualizar")
         }
       },
       dismissButton = {
-        TextButton(
-          enabled = !isDownloadingUpdate,
-          onClick = { vm.dismissUpdate() },
-        ) {
+        TextButton(onClick = { vm.dismissUpdate() }) {
           Text("Mais tarde")
         }
       },

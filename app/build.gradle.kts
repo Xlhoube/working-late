@@ -4,7 +4,7 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
-val resolvedVersionName = (System.getenv("APP_VERSION_NAME") ?: "1.0.5").removePrefix("v")
+val resolvedVersionName = (System.getenv("APP_VERSION_NAME") ?: "1.0.6").removePrefix("v")
 val versionParts = resolvedVersionName.substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
 val resolvedVersionCode = (versionParts.getOrElse(0) { 1 } * 10000) +
   (versionParts.getOrElse(1) { 0 } * 100) +
@@ -21,10 +21,22 @@ android {
     versionName = resolvedVersionName
   }
 
+  signingConfigs {
+    val ksPath = System.getenv("KEYSTORE_PATH")
+    if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+      create("release") {
+        storeFile = file(ksPath)
+        storePassword = System.getenv("KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("KEY_ALIAS")
+        keyPassword = System.getenv("KEY_PASSWORD")
+      }
+    }
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = false
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
