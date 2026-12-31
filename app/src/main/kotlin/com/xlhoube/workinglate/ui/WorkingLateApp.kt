@@ -3,6 +3,7 @@ package com.xlhoube.workinglate.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -394,16 +395,33 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
       },
       confirmButton = {
         Button(
+          enabled = !isDownloadingUpdate,
           onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl)))
-            vm.dismissUpdate()
+            if (!context.packageManager.canRequestPackageInstalls()) {
+              val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+              )
+              context.startActivity(settingsIntent)
+            } else {
+              vm.downloadUpdate(
+                update = update,
+                onApkReady = { apkFile -> installApk(context, apkFile) },
+                onFallbackUrl = { url ->
+                  context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                },
+              )
+            }
           },
         ) {
-          Text("Atualizar")
+          Text(if (isDownloadingUpdate) "A transferir..." else "Atualizar")
         }
       },
       dismissButton = {
-        TextButton(onClick = { vm.dismissUpdate() }) {
+        TextButton(
+          enabled = !isDownloadingUpdate,
+          onClick = { vm.dismissUpdate() },
+        ) {
           Text("Mais tarde")
         }
       },
