@@ -44,6 +44,9 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
   private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
   val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
 
+  private val _isDownloadingUpdate = MutableStateFlow(false)
+  val isDownloadingUpdate: StateFlow<Boolean> = _isDownloadingUpdate.asStateFlow()
+
   init {
     viewModelScope.launch {
       _availableUpdate.value = UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
@@ -51,7 +54,32 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun dismissUpdate() {
-    _availableUpdate.value = null
+    if (!_isDownloadingUpdate.value) {
+      _availableUpdate.value = null
+    }
+  }
+
+  fun downloadUpdate(
+    update: AppUpdateInfo,
+    onApkReady: (java.io.File) -> Unit,
+    onFallbackUrl: (String) -> Unit,
+  ) {
+    if (_isDownloadingUpdate.value) return
+    viewModelScope.launch {
+      _isDownloadingUpdate.value = true
+      val apkFile = UpdateChecker.downloadApk(
+        context = getApplication(),
+        downloadUrl = update.downloadUrl,
+        versionTag = update.versionTag,
+      )
+      _isDownloadingUpdate.value = false
+      _availableUpdate.value = null
+      if (apkFile != null) {
+        onApkReady(apkFile)
+      } else {
+        onFallbackUrl(update.downloadUrl)
+      }
+    }
   }
 
   fun setFilter(filter: EntryFilter) {

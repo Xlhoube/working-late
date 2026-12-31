@@ -77,6 +77,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
   val filter by vm.selectedFilter.collectAsState()
   val statusMessage by vm.statusMessage.collectAsState()
   val availableUpdate by vm.availableUpdate.collectAsState()
+  val isDownloadingUpdate by vm.isDownloadingUpdate.collectAsState()
 
   val snackbarHostState = remember { SnackbarHostState() }
 
@@ -289,17 +290,25 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
       },
       confirmButton = {
         Button(
+          enabled = !isDownloadingUpdate,
           onClick = {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
-            context.startActivity(intent)
-            vm.dismissUpdate()
-          }
+            vm.downloadUpdate(
+              update = update,
+              onApkReady = { apkFile -> installApk(context, apkFile) },
+              onFallbackUrl = { url ->
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+              },
+            )
+          },
         ) {
-          Text("Atualizar")
+          Text(if (isDownloadingUpdate) "A transferir..." else "Atualizar")
         }
       },
       dismissButton = {
-        TextButton(onClick = { vm.dismissUpdate() }) {
+        TextButton(
+          enabled = !isDownloadingUpdate,
+          onClick = { vm.dismissUpdate() },
+        ) {
           Text("Mais tarde")
         }
       },
@@ -803,4 +812,13 @@ private fun shareFile(context: Context, fileName: String, mimeType: String, cont
     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
   }
   context.startActivity(Intent.createChooser(intent, "Exportar"))
+}
+
+private fun installApk(context: Context, apkFile: File) {
+  val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+  val intent = Intent(Intent.ACTION_VIEW).apply {
+    setDataAndType(uri, "application/vnd.android.package-archive")
+    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+  }
+  context.startActivity(intent)
 }

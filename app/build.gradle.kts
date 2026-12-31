@@ -4,6 +4,12 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
+val resolvedVersionName = (System.getenv("APP_VERSION_NAME") ?: "1.0.4").removePrefix("v")
+val versionParts = resolvedVersionName.substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
+val resolvedVersionCode = (versionParts.getOrElse(0) { 1 } * 10000) +
+  (versionParts.getOrElse(1) { 0 } * 100) +
+  versionParts.getOrElse(2) { 0 }
+
 android {
   namespace = "com.xlhoube.workinglate"
   compileSdk = 36
@@ -11,8 +17,8 @@ android {
     applicationId = "com.xlhoube.workinglate"
     minSdk = 26
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.0.3"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
   }
 
   buildTypes {

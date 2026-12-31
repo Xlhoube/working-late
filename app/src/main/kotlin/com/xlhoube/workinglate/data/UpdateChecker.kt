@@ -1,5 +1,7 @@
 package com.xlhoube.workinglate.data
 
+import android.content.Context
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +51,38 @@ object UpdateChecker {
         if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
         val body = conn.inputStream.bufferedReader().use { it.readText() }
         parseUpdateIfNewer(body, currentVersion)
+      } finally {
+        conn.disconnect()
+      }
+    }.getOrNull()
+  }
+
+  suspend fun downloadApk(
+    context: Context,
+    downloadUrl: String,
+    versionTag: String,
+  ): File? = withContext(Dispatchers.IO) {
+    if (!downloadUrl.endsWith(".apk", ignoreCase = true)) return@withContext null
+    runCatching {
+      val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+      val safeTag = versionTag.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+      val outFile = File(updatesDir, "working-late-$safeTag.apk")
+
+      val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        instanceFollowRedirects = true
+        connectTimeout = 10000
+        readTimeout = 30000
+        setRequestProperty("User-Agent", "WorkingLate-Android")
+      }
+      try {
+        if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
+        conn.inputStream.use { input ->
+          outFile.outputStream().use { output ->
+            input.copyTo(output)
+          }
+        }
+        outFile
       } finally {
         conn.disconnect()
       }
