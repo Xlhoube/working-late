@@ -24,11 +24,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -166,11 +167,34 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           }
         },
         actions = {
-          IconButton(onClick = { showScheduleDialog = true }) {
-            Icon(Icons.Default.Schedule, contentDescription = "Horário")
-          }
-          IconButton(onClick = { showExportSheet = true }) {
-            Icon(Icons.Default.Share, contentDescription = "Exportar / Importar")
+          var showMenu by remember { mutableStateOf(false) }
+          Box {
+            IconButton(onClick = { showMenu = true }) {
+              Icon(Icons.Default.Menu, contentDescription = "Menu")
+            }
+            DropdownMenu(
+              expanded = showMenu,
+              onDismissRequest = { showMenu = false },
+            ) {
+              DropdownMenuItem(
+                text = {
+                  Text(
+                    if (hasScheduleConfigured) "Editar horário de trabalho" else "Adicionar horário de trabalho"
+                  )
+                },
+                onClick = {
+                  showMenu = false
+                  showScheduleDialog = true
+                },
+              )
+              DropdownMenuItem(
+                text = { Text("Exportar / Importar") },
+                onClick = {
+                  showMenu = false
+                  showExportSheet = true
+                },
+              )
+            }
           }
         },
       )
