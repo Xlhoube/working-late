@@ -796,26 +796,19 @@ private fun QuickPunchDialog(
     is QuickPunchSuggestion.WithinNormalShift -> {
       AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Dentro do horário normal", fontWeight = FontWeight.SemiBold) },
+        title = {
+          Text(
+            text = "Erro: Dentro do horário",
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.error,
+          )
+        },
         text = {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-              "São ${suggestion.currentTime.format(OvertimeCalculator.timeFormatter)} (horário: ${suggestion.schedule.formattedRange()}). O que queres registar?"
+              text = "Não é possível registar hora extra às ${suggestion.currentTime.format(OvertimeCalculator.timeFormatter)} porque está dentro do teu horário de trabalho (${suggestion.schedule.formattedRange()}).",
+              color = MaterialTheme.colorScheme.error,
             )
-            OutlinedButton(
-              onClick = onChooseManualBefore,
-              modifier = Modifier.fillMaxWidth(),
-              shape = RoundedCornerShape(8.dp),
-            ) {
-              Text("Hora extra antes do horário")
-            }
-            OutlinedButton(
-              onClick = onChooseManualAfter,
-              modifier = Modifier.fillMaxWidth(),
-              shape = RoundedCornerShape(8.dp),
-            ) {
-              Text("Hora extra depois do horário")
-            }
             OutlinedButton(
               onClick = onMarkTodayAsHoliday,
               modifier = Modifier.fillMaxWidth(),
@@ -827,7 +820,7 @@ private fun QuickPunchDialog(
         },
         confirmButton = {},
         dismissButton = {
-          TextButton(onClick = onDismiss) { Text("Cancelar") }
+          TextButton(onClick = onDismiss) { Text("Fechar") }
         },
       )
     }
@@ -913,15 +906,15 @@ private fun ManualEntryDialog(
           )
         } else if (!parsedEnd.isAfter(parsedStart)) {
           Text(
-            "A hora de fim tem de ser posterior ao início.",
+            "Erro: A hora de fim tem de ser posterior ao início.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error,
           )
         } else if (previewEntries.isEmpty()) {
           Text(
-            "Dentro do horário normal (${schedule.formattedRange()}).",
+            "Erro: Não é possível marcar horas extras dentro do horário de trabalho (${schedule.formattedRange()}).",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.error,
           )
         } else {
           previewEntries.forEach { e ->
