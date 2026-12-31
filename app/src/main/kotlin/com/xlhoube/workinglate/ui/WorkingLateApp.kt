@@ -50,6 +50,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -795,12 +796,26 @@ private fun QuickPunchDialog(
     is QuickPunchSuggestion.WithinNormalShift -> {
       AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Horário normal") },
+        title = { Text("Dentro do horário normal", fontWeight = FontWeight.SemiBold) },
         text = {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-              "São ${suggestion.currentTime.format(OvertimeCalculator.timeFormatter)} (horário: ${suggestion.schedule.formattedRange()})."
+              "São ${suggestion.currentTime.format(OvertimeCalculator.timeFormatter)} (horário: ${suggestion.schedule.formattedRange()}). O que queres registar?"
             )
+            OutlinedButton(
+              onClick = onChooseManualBefore,
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(8.dp),
+            ) {
+              Text("Hora extra antes do horário")
+            }
+            OutlinedButton(
+              onClick = onChooseManualAfter,
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(8.dp),
+            ) {
+              Text("Hora extra depois do horário")
+            }
             OutlinedButton(
               onClick = onMarkTodayAsHoliday,
               modifier = Modifier.fillMaxWidth(),
@@ -810,14 +825,9 @@ private fun QuickPunchDialog(
             }
           }
         },
-        confirmButton = {
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onChooseManualBefore) { Text("Antes") }
-            Button(onClick = onChooseManualAfter) { Text("Depois") }
-          }
-        },
+        confirmButton = {},
         dismissButton = {
-          TextButton(onClick = onDismiss) { Text("Fechar") }
+          TextButton(onClick = onDismiss) { Text("Cancelar") }
         },
       )
     }
@@ -951,6 +961,8 @@ private fun ScheduleDialog(
 ) {
   var startText by remember { mutableStateOf(current.startTime.format(OvertimeCalculator.timeFormatter)) }
   var endText by remember { mutableStateOf(current.endTime.format(OvertimeCalculator.timeFormatter)) }
+  var lunchStartText by remember { mutableStateOf(current.lunchStartTime.format(OvertimeCalculator.timeFormatter)) }
+  var lunchEndText by remember { mutableStateOf(current.lunchEndTime.format(OvertimeCalculator.timeFormatter)) }
   var hourlyRateText by remember {
     mutableStateOf(if (current.hourlyRateEur > 0.0) current.hourlyRateEur.toString() else "")
   }
@@ -958,8 +970,13 @@ private fun ScheduleDialog(
 
   val parsedStart = runCatching { LocalTime.parse(startText.trim(), OvertimeCalculator.timeFormatter) }.getOrNull()
   val parsedEnd = runCatching { LocalTime.parse(endText.trim(), OvertimeCalculator.timeFormatter) }.getOrNull()
+  val parsedLunchStart = runCatching { LocalTime.parse(lunchStartText.trim(), OvertimeCalculator.timeFormatter) }.getOrNull()
+  val parsedLunchEnd = runCatching { LocalTime.parse(lunchEndText.trim(), OvertimeCalculator.timeFormatter) }.getOrNull()
   val parsedRate = hourlyRateText.trim().replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-  val valid = parsedStart != null && parsedEnd != null && parsedEnd.isAfter(parsedStart)
+  val valid = parsedStart != null && parsedEnd != null && parsedEnd.isAfter(parsedStart) &&
+    parsedLunchStart != null && parsedLunchEnd != null && parsedLunchEnd.isAfter(parsedLunchStart)
+
+  val dayLabels = listOf(1 to "2ª", 2 to "3ª", 3 to "4ª", 4 to "5ª", 5 to "6ª", 6 to "Sá", 7 to "Do")
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -987,6 +1004,20 @@ private fun ScheduleDialog(
             modifier = Modifier.weight(1f),
           )
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          CleanTextField(
+            value = lunchStartText,
+            onValueChange = { lunchStartText = it },
+            label = "Almoço início",
+            modifier = Modifier.weight(1f),
+          )
+          CleanTextField(
+            value = lunchEndText,
+            onValueChange = { lunchEndText = it },
+            label = "Almoço fim",
+            modifier = Modifier.weight(1f),
+          )
+        }
         CleanTextField(
           value = hourlyRateText,
           onValueChange = { hourlyRateText = it },
@@ -994,16 +1025,31 @@ private fun ScheduleDialog(
           placeholder = "Ex.: 10.00",
           modifier = Modifier.fillMaxWidth(),
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          items((1..7).toList()) { day ->
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          dayLabels.forEach { (day, label) ->
             val selected = day in selectedDays
-            FilterChip(
-              selected = selected,
+            Surface(
               onClick = {
                 selectedDays = if (selected) selectedDays - day else selectedDays + day
               },
-              label = { Text(OvertimeCalculator.dayOfWeekShortPt(day)) },
-            )
+              color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+              shape = RoundedCornerShape(6.dp),
+              modifier = Modifier
+                .weight(1f)
+                .height(34.dp),
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Text(
+                  text = label,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                  fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                )
+              }
+            }
           }
         }
       }
@@ -1012,13 +1058,17 @@ private fun ScheduleDialog(
       Button(
         enabled = valid,
         onClick = {
-          if (parsedStart != null && parsedEnd != null) {
+          if (parsedStart != null && parsedEnd != null && parsedLunchStart != null && parsedLunchEnd != null) {
             onSave(
               current.copy(
                 startHour = parsedStart.hour,
                 startMinute = parsedStart.minute,
                 endHour = parsedEnd.hour,
                 endMinute = parsedEnd.minute,
+                lunchStartHour = parsedLunchStart.hour,
+                lunchStartMinute = parsedLunchStart.minute,
+                lunchEndHour = parsedLunchEnd.hour,
+                lunchEndMinute = parsedLunchEnd.minute,
                 workDays = selectedDays,
                 hourlyRateEur = parsedRate,
               )

@@ -22,6 +22,10 @@ data class WorkSchedule(
   val startMinute: Int = 0,
   val endHour: Int = 18,
   val endMinute: Int = 0,
+  val lunchStartHour: Int = 13,
+  val lunchStartMinute: Int = 0,
+  val lunchEndHour: Int = 14,
+  val lunchEndMinute: Int = 0,
   /** ISO day of week values: 1 (Monday) .. 7 (Sunday) */
   val workDays: Set<Int> = setOf(1, 2, 3, 4, 5),
   /** Base hourly rate in EUR for overtime pay calculation (0.0 = not set) */
@@ -37,6 +41,12 @@ data class WorkSchedule(
 
   val endTime: LocalTime
     get() = LocalTime.of(endHour.coerceIn(0, 23), endMinute.coerceIn(0, 59))
+
+  val lunchStartTime: LocalTime
+    get() = LocalTime.of(lunchStartHour.coerceIn(0, 23), lunchStartMinute.coerceIn(0, 59))
+
+  val lunchEndTime: LocalTime
+    get() = LocalTime.of(lunchEndHour.coerceIn(0, 23), lunchEndMinute.coerceIn(0, 59))
 
   fun isWorkDay(date: LocalDate): Boolean = date.dayOfWeek.value in workDays
 
