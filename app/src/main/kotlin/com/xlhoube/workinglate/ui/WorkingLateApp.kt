@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -533,90 +534,100 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           fontWeight = FontWeight.SemiBold,
         )
 
-        Button(
-          onClick = {
-            shareFile(
-              context = context,
-              fileName = "working_late_${LocalDate.now()}.csv",
-              mimeType = "text/csv",
-              content = vm.buildCsvExport(),
-            )
-            showExportSheet = false
-          },
+        Row(
           modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Text("Partilhar CSV")
+          Button(
+            onClick = {
+              shareFile(
+                context = context,
+                fileName = "working_late_${LocalDate.now()}.csv",
+                mimeType = "text/csv",
+                content = vm.buildCsvExport(),
+              )
+              showExportSheet = false
+            },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text("Partilhar CSV")
+          }
+          OutlinedButton(
+            onClick = {
+              saveCsvLauncher.launch("working_late_${LocalDate.now()}.csv")
+              showExportSheet = false
+            },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text("Guardar CSV")
+          }
         }
 
-        OutlinedButton(
-          onClick = {
-            saveCsvLauncher.launch("working_late_${LocalDate.now()}.csv")
-            showExportSheet = false
-          },
+        Row(
           modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Text("Guardar CSV")
+          OutlinedButton(
+            onClick = {
+              shareFile(
+                context = context,
+                fileName = "working_late_${LocalDate.now()}.json",
+                mimeType = "application/json",
+                content = vm.buildJsonExport(),
+              )
+              showExportSheet = false
+            },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text("Partilhar JSON")
+          }
+          OutlinedButton(
+            onClick = {
+              saveJsonLauncher.launch("working_late_${LocalDate.now()}.json")
+              showExportSheet = false
+            },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text("Guardar JSON")
+          }
         }
 
-        OutlinedButton(
-          onClick = {
-            shareFile(
-              context = context,
-              fileName = "working_late_${LocalDate.now()}.json",
-              mimeType = "application/json",
-              content = vm.buildJsonExport(),
-            )
-            showExportSheet = false
-          },
+        Row(
           modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Text("Partilhar JSON")
+          OutlinedButton(
+            onClick = {
+              val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Working Late")
+                putExtra(Intent.EXTRA_TEXT, vm.buildTextSummary())
+              }
+              context.startActivity(Intent.createChooser(sendIntent, "Partilhar texto"))
+              showExportSheet = false
+            },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text("Partilhar Texto")
+          }
+          OutlinedButton(
+            onClick = {
+              importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "application/json", "text/plain", "*/*"))
+              showExportSheet = false
+            },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text("Importar")
+          }
         }
 
-        OutlinedButton(
-          onClick = {
-            saveJsonLauncher.launch("working_late_${LocalDate.now()}.json")
-            showExportSheet = false
-          },
-          modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(8.dp),
-        ) {
-          Text("Guardar JSON")
-        }
-
-        OutlinedButton(
-          onClick = {
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-              type = "text/plain"
-              putExtra(Intent.EXTRA_SUBJECT, "Working Late")
-              putExtra(Intent.EXTRA_TEXT, vm.buildTextSummary())
-            }
-            context.startActivity(Intent.createChooser(sendIntent, "Partilhar texto"))
-            showExportSheet = false
-          },
-          modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(8.dp),
-        ) {
-          Text("Partilhar Texto")
-        }
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-        OutlinedButton(
-          onClick = {
-            importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "application/json", "text/plain", "*/*"))
-            showExportSheet = false
-          },
-          modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(8.dp),
-        ) {
-          Text("Importar CSV / JSON")
-        }
-
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
       }
     }
   }
@@ -700,6 +711,33 @@ private fun OvertimeEntryRow(
 }
 
 @Composable
+private fun CleanTextField(
+  value: String,
+  onValueChange: (String) -> Unit,
+  label: String,
+  modifier: Modifier = Modifier,
+  placeholder: String? = null,
+) {
+  OutlinedTextField(
+    value = value,
+    onValueChange = onValueChange,
+    label = { Text(label) },
+    placeholder = placeholder?.let { { Text(it) } },
+    singleLine = true,
+    shape = RoundedCornerShape(8.dp),
+    colors = OutlinedTextFieldDefaults.colors(
+      focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+      unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+      focusedBorderColor = MaterialTheme.colorScheme.primary,
+      unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+      focusedLabelColor = MaterialTheme.colorScheme.primary,
+      unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ),
+    modifier = modifier,
+  )
+}
+
+@Composable
 private fun QuickPunchDialog(
   suggestion: QuickPunchSuggestion,
   onDismiss: () -> Unit,
@@ -721,7 +759,7 @@ private fun QuickPunchDialog(
           )
         },
         text = {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
               text = "${suggestion.startTime.format(OvertimeCalculator.timeFormatter)} – ${
                 suggestion.endTime.format(OvertimeCalculator.timeFormatter)
@@ -735,11 +773,10 @@ private fun QuickPunchDialog(
               )
               Text("Dia feriado")
             }
-            OutlinedTextField(
+            CleanTextField(
               value = note,
               onValueChange = { note = it },
-              label = { Text("Nota (opcional)") },
-              singleLine = true,
+              label = "Nota (opcional)",
               modifier = Modifier.fillMaxWidth(),
             )
           }
@@ -760,7 +797,7 @@ private fun QuickPunchDialog(
         onDismissRequest = onDismiss,
         title = { Text("Horário normal") },
         text = {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
               "São ${suggestion.currentTime.format(OvertimeCalculator.timeFormatter)} (horário: ${suggestion.schedule.formattedRange()})."
             )
@@ -823,30 +860,33 @@ private fun ManualEntryDialog(
     onDismissRequest = onDismiss,
     title = { Text("Novo Registo", fontWeight = FontWeight.SemiBold) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CleanTextField(
           value = dateText,
           onValueChange = { dateText = it },
-          label = { Text("Data (AAAA-MM-DD)") },
-          singleLine = true,
+          label = "Data (AAAA-MM-DD)",
           modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          CleanTextField(
             value = startText,
             onValueChange = { startText = it },
-            label = { Text("Início") },
-            singleLine = true,
+            label = "Início",
             modifier = Modifier.weight(1f),
           )
-          OutlinedTextField(
+          CleanTextField(
             value = endText,
             onValueChange = { endText = it },
-            label = { Text("Fim") },
-            singleLine = true,
+            label = "Fim",
             modifier = Modifier.weight(1f),
           )
         }
+        CleanTextField(
+          value = note,
+          onValueChange = { note = it },
+          label = "Nota (opcional)",
+          modifier = Modifier.fillMaxWidth(),
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
           Checkbox(
             checked = isHoliday,
@@ -854,13 +894,6 @@ private fun ManualEntryDialog(
           )
           Text("Dia feriado")
         }
-        OutlinedTextField(
-          value = note,
-          onValueChange = { note = it },
-          label = { Text("Nota (opcional)") },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
 
         if (parsedDate == null || parsedStart == null || parsedEnd == null) {
           Text(
@@ -932,7 +965,7 @@ private fun ScheduleDialog(
     onDismissRequest = onDismiss,
     title = { Text("Horário de Trabalho", fontWeight = FontWeight.SemiBold) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (promptMessage != null) {
           Text(
             text = promptMessage,
@@ -941,33 +974,25 @@ private fun ScheduleDialog(
           )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
+          CleanTextField(
             value = startText,
             onValueChange = { startText = it },
-            label = { Text("Entrada") },
-            singleLine = true,
+            label = "Entrada",
             modifier = Modifier.weight(1f),
           )
-          OutlinedTextField(
+          CleanTextField(
             value = endText,
             onValueChange = { endText = it },
-            label = { Text("Saída") },
-            singleLine = true,
+            label = "Saída",
             modifier = Modifier.weight(1f),
           )
         }
-        OutlinedTextField(
+        CleanTextField(
           value = hourlyRateText,
           onValueChange = { hourlyRateText = it },
-          label = { Text("Valor/hora normal (€)") },
-          placeholder = { Text("Ex.: 10.00") },
-          singleLine = true,
+          label = "Valor/hora normal (€)",
+          placeholder = "Ex.: 10.00",
           modifier = Modifier.fillMaxWidth(),
-        )
-        Text(
-          text = "Lei PT (Art.º 268.º CT): +25% 1.ªh / +37,5% seg. em dia útil; +50% em folga/feriado (+50%/+75%/+100% após 100h/ano).",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           items((1..7).toList()) { day ->
@@ -1030,19 +1055,9 @@ private fun LabourLawDialog(
     onDismissRequest = onDismiss,
     title = { Text("Lei do Trabalho", fontWeight = FontWeight.SemiBold) },
     text = {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-          text = "Código do Trabalho (Lei n.º 7/2009, Art.º 268.º, redação da Lei n.º 13/2023):",
-          style = MaterialTheme.typography.bodySmall,
-          fontWeight = FontWeight.Medium,
-        )
-        Text(
-          text = "• Até 100h/ano: +25% (1.ª h) e +37,5% (seg.) em dia útil; +50% em folga/feriado.\n• Mais de 100h/ano: +50% (1.ª h) e +75% (seg.) em dia útil; +100% em folga/feriado.",
+          text = "Art.º 268.º CT (Lei n.º 7/2009 / Lei n.º 13/2023):\n• ≤100h/ano: +25% / +37,5% (útil) · +50% (folga/feriado)\n• >100h/ano: +50% / +75% (útil) · +100% (folga/feriado)",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1054,25 +1069,24 @@ private fun LabourLawDialog(
           Text("Usar percentagens da lei")
         }
         if (!useLaw) {
-          OutlinedTextField(
-            value = firstHourText,
-            onValueChange = { firstHourText = it },
-            label = { Text("1.ª hora dia útil (%)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-          )
-          OutlinedTextField(
-            value = subsequentText,
-            onValueChange = { subsequentText = it },
-            label = { Text("Horas seguintes dia útil (%)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-          )
-          OutlinedTextField(
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CleanTextField(
+              value = firstHourText,
+              onValueChange = { firstHourText = it },
+              label = "1.ª h (%)",
+              modifier = Modifier.weight(1f),
+            )
+            CleanTextField(
+              value = subsequentText,
+              onValueChange = { subsequentText = it },
+              label = "Seg. (%)",
+              modifier = Modifier.weight(1f),
+            )
+          }
+          CleanTextField(
             value = offDayText,
             onValueChange = { offDayText = it },
-            label = { Text("Folga / Feriado (%)") },
-            singleLine = true,
+            label = "Folga / Feriado (%)",
             modifier = Modifier.fillMaxWidth(),
           )
         }
