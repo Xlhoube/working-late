@@ -227,7 +227,7 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
     val over100 = isOver100AnnualHours(list)
     val totalEur = if (currentSchedule.hourlyRateEur > 0.0) {
       filtered.sumOf {
-        OvertimeCalculator.calculatePortuguesePay(it, currentSchedule.hourlyRateEur, over100).totalEur
+        OvertimeCalculator.calculatePay(it, currentSchedule, over100).totalEur
       }
     } else {
       0.0

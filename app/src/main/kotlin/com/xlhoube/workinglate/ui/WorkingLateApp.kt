@@ -87,6 +87,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
   val snackbarHostState = remember { SnackbarHostState() }
 
   var showScheduleDialog by remember { mutableStateOf(false) }
+  var showLawDialog by remember { mutableStateOf(false) }
   var pendingQuickPunchAfterSchedule by remember { mutableStateOf(false) }
   var showManualDialog by remember { mutableStateOf(false) }
   var showExportSheet by remember { mutableStateOf(false) }
@@ -188,6 +189,13 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
                 onClick = {
                   showMenu = false
                   showScheduleDialog = true
+                },
+              )
+              DropdownMenuItem(
+                text = { Text("Lei do trabalho e percentagens") },
+                onClick = {
+                  showMenu = false
+                  showLawDialog = true
                 },
               )
               DropdownMenuItem(
@@ -325,7 +333,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           items(filteredEntries, key = { it.id }) { entry ->
             OvertimeEntryRow(
               entry = entry,
-              hourlyRateEur = schedule.hourlyRateEur,
+              schedule = schedule,
               over100AnnualHours = over100Annual,
               onDelete = { vm.deleteEntry(entry.id) },
             )
@@ -446,6 +454,18 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           pendingQuickPunchAfterSchedule = false
           quickSuggestion = vm.evaluateQuickPunchNow()
         }
+      },
+    )
+  }
+
+  // Labour Law & Percentages Dialog
+  if (showLawDialog) {
+    LabourLawDialog(
+      current = schedule,
+      onDismiss = { showLawDialog = false },
+      onSave = { updated ->
+        vm.updateSchedule(updated)
+        showLawDialog = false
       },
     )
   }
@@ -573,12 +593,12 @@ private fun SummaryItem(label: String, value: String) {
 @Composable
 private fun OvertimeEntryRow(
   entry: OvertimeEntry,
-  hourlyRateEur: Double,
+  schedule: WorkSchedule,
   over100AnnualHours: Boolean,
   onDelete: () -> Unit,
 ) {
-  val pay = remember(entry, hourlyRateEur, over100AnnualHours) {
-    OvertimeCalculator.calculatePortuguesePay(entry, hourlyRateEur, over100AnnualHours)
+  val pay = remember(entry, schedule, over100AnnualHours) {
+    OvertimeCalculator.calculatePay(entry, schedule, over100AnnualHours)
   }
   Row(
     modifier = Modifier
@@ -607,7 +627,7 @@ private fun OvertimeEntryRow(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
-      val paySuffix = if (hourlyRateEur > 0.0) " · ${OvertimeCalculator.formatEur(pay.totalEur)}" else ""
+      val paySuffix = if (schedule.hourlyRateEur > 0.0) " · ${OvertimeCalculator.formatEur(pay.totalEur)}" else ""
       Text(
         text = "${entry.date} · ${entry.startTime}–${entry.endTime}$paySuffix",
         style = MaterialTheme.typography.bodySmall,
@@ -921,7 +941,7 @@ private fun ScheduleDialog(
         onClick = {
           if (parsedStart != null && parsedEnd != null) {
             onSave(
-              WorkSchedule(
+              current.copy(
                 startHour = parsedStart.hour,
                 startMinute = parsedStart.minute,
                 endHour = parsedEnd.hour,
@@ -931,6 +951,97 @@ private fun ScheduleDialog(
               )
             )
           }
+        },
+      ) {
+        Text("Guardar")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("Cancelar") }
+    },
+  )
+}
+
+@Composable
+private fun LabourLawDialog(
+  current: WorkSchedule,
+  onDismiss: () -> Unit,
+  onSave: (WorkSchedule) -> Unit,
+) {
+  var useLaw by remember { mutableStateOf(current.usePortugueseLawRates) }
+  var firstHourText by remember { mutableStateOf(current.customFirstHourPct.toString()) }
+  var subsequentText by remember { mutableStateOf(current.customSubsequentHoursPct.toString()) }
+  var offDayText by remember { mutableStateOf(current.customOffDayHolidayPct.toString()) }
+
+  val firstPct = firstHourText.trim().replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0)
+  val subPct = subsequentText.trim().replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0)
+  val offPct = offDayText.trim().replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0)
+  val valid = useLaw || (firstPct != null && subPct != null && offPct != null)
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Lei do Trabalho", fontWeight = FontWeight.SemiBold) },
+    text = {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = "Código do Trabalho (Lei n.º 7/2009, Art.º 268.º, redação da Lei n.º 13/2023):",
+          style = MaterialTheme.typography.bodySmall,
+          fontWeight = FontWeight.Medium,
+        )
+        Text(
+          text = "• Até 100h/ano: +25% (1.ª h) e +37,5% (seg.) em dia útil; +50% em folga/feriado.\n• Mais de 100h/ano: +50% (1.ª h) e +75% (seg.) em dia útil; +100% em folga/feriado.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Checkbox(
+            checked = useLaw,
+            onCheckedChange = { useLaw = it },
+          )
+          Text("Usar percentagens da lei")
+        }
+        if (!useLaw) {
+          OutlinedTextField(
+            value = firstHourText,
+            onValueChange = { firstHourText = it },
+            label = { Text("1.ª hora dia útil (%)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          OutlinedTextField(
+            value = subsequentText,
+            onValueChange = { subsequentText = it },
+            label = { Text("Horas seguintes dia útil (%)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          OutlinedTextField(
+            value = offDayText,
+            onValueChange = { offDayText = it },
+            label = { Text("Folga / Feriado (%)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        enabled = valid,
+        onClick = {
+          onSave(
+            current.copy(
+              usePortugueseLawRates = useLaw,
+              customFirstHourPct = firstPct ?: current.customFirstHourPct,
+              customSubsequentHoursPct = subPct ?: current.customSubsequentHoursPct,
+              customOffDayHolidayPct = offPct ?: current.customOffDayHolidayPct,
+            )
+          )
         },
       ) {
         Text("Guardar")

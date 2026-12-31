@@ -24,8 +24,13 @@ data class WorkSchedule(
   val endMinute: Int = 0,
   /** ISO day of week values: 1 (Monday) .. 7 (Sunday) */
   val workDays: Set<Int> = setOf(1, 2, 3, 4, 5),
-  /** Base hourly rate in EUR for Portuguese overtime pay calculation (0.0 = not set) */
+  /** Base hourly rate in EUR for overtime pay calculation (0.0 = not set) */
   val hourlyRateEur: Double = 0.0,
+  /** When true, uses Portuguese Labour Code (Art. 268 CT); when false, uses custom percentages below */
+  val usePortugueseLawRates: Boolean = true,
+  val customFirstHourPct: Double = 25.0,
+  val customSubsequentHoursPct: Double = 37.5,
+  val customOffDayHolidayPct: Double = 50.0,
 ) {
   val startTime: LocalTime
     get() = LocalTime.of(startHour.coerceIn(0, 23), startMinute.coerceIn(0, 59))
@@ -282,7 +287,49 @@ object OvertimeCalculator {
     }
   }
 
-  fun formatEur(amount: Double): String = String.format(java.util.Locale("pt", "PT"), "%.2f €", amount)
+  fun calculatePay(
+    entry: OvertimeEntry,
+    schedule: WorkSchedule,
+    over100AnnualHours: Boolean = false,
+  ): OvertimePayBreakdown {
+    if (schedule.usePortugueseLawRates) {
+      return calculatePortuguesePay(entry, schedule.hourlyRateEur, over100AnnualHours)
+    }
+
+    val safeRate = schedule.hourlyRateEur.coerceAtLeast(0.0)
+    val mins = entry.durationMinutes.coerceAtLeast(0)
+
+    return when (entry.type) {
+      OvertimeType.OFF_DAY, OvertimeType.HOLIDAY -> {
+        val pct = schedule.customOffDayHolidayPct.coerceAtLeast(0.0)
+        val total = (mins / 60.0) * safeRate * (1.0 + pct / 100.0)
+        OvertimePayBreakdown(totalEur = total, percentageLabel = "+${formatPct(pct)}%")
+      }
+
+      OvertimeType.BEFORE_SHIFT, OvertimeType.AFTER_SHIFT -> {
+        val firstHourMins = mins.coerceAtMost(60)
+        val extraMins = (mins - 60).coerceAtLeast(0)
+        val firstPct = schedule.customFirstHourPct.coerceAtLeast(0.0)
+        val extraPct = schedule.customSubsequentHoursPct.coerceAtLeast(0.0)
+
+        val total = ((firstHourMins / 60.0) * safeRate * (1.0 + firstPct / 100.0)) +
+          ((extraMins / 60.0) * safeRate * (1.0 + extraPct / 100.0))
+
+        val pctLabel = if (extraMins > 0 && extraPct != firstPct) {
+          "+${formatPct(firstPct)}% / +${formatPct(extraPct)}%"
+        } else {
+          "+${formatPct(firstPct)}%"
+        }
+        OvertimePayBreakdown(totalEur = total, percentageLabel = pctLabel)
+      }
+    }
+  }
+
+  private fun formatPct(value: Double): String {
+    return if (value % 1.0 == 0.0) value.toInt().toString() else value.toString().replace('.', ',')
+  }
+
+  fun formatEur(amount: Double): String = String.format(java.util.Locale.forLanguageTag("pt-PT"), "%.2f €", amount)
 }
 
 data class OvertimePayBreakdown(

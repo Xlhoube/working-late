@@ -199,4 +199,25 @@ class OvertimeLogicTest {
     assertEquals(40.0, holOver100.totalEur, 0.01)
     assertEquals("+100%", holOver100.percentageLabel)
   }
+
+  @Test
+  fun customOvertimePercentages_overridePortugueseLaw() {
+    val customSchedule = WorkSchedule(
+      hourlyRateEur = 10.0,
+      usePortugueseLawRates = false,
+      customFirstHourPct = 50.0,
+      customSubsequentHoursPct = 100.0,
+      customOffDayHolidayPct = 150.0,
+    )
+    val workday2h = OvertimeCalculator.calculateFromRange(
+      date = monday,
+      start = LocalTime.of(18, 0),
+      end = LocalTime.of(20, 0),
+      schedule = customSchedule,
+    ).first()
+    // 1h * 10 * 1.50 (15.0) + 1h * 10 * 2.00 (20.0) = 35.0
+    val pay = OvertimeCalculator.calculatePay(workday2h, customSchedule)
+    assertEquals(35.0, pay.totalEur, 0.01)
+    assertEquals("+50% / +100%", pay.percentageLabel)
+  }
 }
