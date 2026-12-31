@@ -65,7 +65,16 @@ data class OvertimeEntry(
   val durationMinutes: Int,
   val type: OvertimeType,
   val note: String = "",
+  val tag: String = "",
   val createdAtEpochMs: Long = System.currentTimeMillis(),
+)
+
+@Serializable
+data class ActivePunch(
+  val date: String,
+  val startTime: String,
+  val isHoliday: Boolean = false,
+  val tag: String = "",
 )
 
 sealed interface QuickPunchSuggestion {
@@ -112,6 +121,7 @@ object OvertimeCalculator {
     schedule: WorkSchedule,
     note: String = "",
     isHoliday: Boolean = false,
+    tag: String = "",
   ): List<OvertimeEntry> {
     if (!end.isAfter(start)) return emptyList()
 
@@ -129,6 +139,7 @@ object OvertimeCalculator {
           durationMinutes = minutes,
           type = if (effectiveHoliday) OvertimeType.HOLIDAY else OvertimeType.OFF_DAY,
           note = note.trim(),
+          tag = tag.trim(),
         )
       )
     }
@@ -150,6 +161,7 @@ object OvertimeCalculator {
             durationMinutes = minutes,
             type = OvertimeType.BEFORE_SHIFT,
             note = note.trim(),
+            tag = tag.trim(),
           )
         )
       }
@@ -168,6 +180,7 @@ object OvertimeCalculator {
             durationMinutes = minutes,
             type = OvertimeType.AFTER_SHIFT,
             note = note.trim(),
+            tag = tag.trim(),
           )
         )
       }

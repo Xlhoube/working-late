@@ -28,16 +28,35 @@ class OvertimeRepository(context: Context) {
   private val _entries = MutableStateFlow(loadEntries())
   val entries: StateFlow<List<OvertimeEntry>> = _entries.asStateFlow()
 
+  private val _activePunch = MutableStateFlow(loadActivePunch())
+  val activePunch: StateFlow<com.xlhoube.workinglate.domain.ActivePunch?> = _activePunch.asStateFlow()
+
   fun updateSchedule(newSchedule: WorkSchedule) {
     _schedule.value = newSchedule
     _hasScheduleConfigured.value = true
     prefs.edit().putString(KEY_SCHEDULE, json.encodeToString(newSchedule)).apply()
   }
 
+  fun setActivePunch(punch: com.xlhoube.workinglate.domain.ActivePunch?) {
+    _activePunch.value = punch
+    if (punch == null) {
+      prefs.edit().remove(KEY_ACTIVE_PUNCH).apply()
+    } else {
+      prefs.edit().putString(KEY_ACTIVE_PUNCH, json.encodeToString(punch)).apply()
+    }
+  }
+
   fun addEntries(newEntries: List<OvertimeEntry>) {
     if (newEntries.isEmpty()) return
     val updated = (_entries.value + newEntries)
       .distinctBy { it.id }
+      .sortedWith(compareByDescending<OvertimeEntry> { it.date }.thenByDescending { it.startTime })
+    saveEntries(updated)
+  }
+
+  fun updateEntry(updatedEntry: OvertimeEntry) {
+    val updated = _entries.value
+      .map { if (it.id == updatedEntry.id) updatedEntry else it }
       .sortedWith(compareByDescending<OvertimeEntry> { it.date }.thenByDescending { it.startTime })
     saveEntries(updated)
   }
@@ -80,9 +99,15 @@ class OvertimeRepository(context: Context) {
     return runCatching { json.decodeFromString<List<OvertimeEntry>>(raw) }.getOrDefault(emptyList())
   }
 
+  private fun loadActivePunch(): com.xlhoube.workinglate.domain.ActivePunch? {
+    val raw = prefs.getString(KEY_ACTIVE_PUNCH, null) ?: return null
+    return runCatching { json.decodeFromString<com.xlhoube.workinglate.domain.ActivePunch>(raw) }.getOrNull()
+  }
+
   companion object {
     private const val PREFS_NAME = "working_late_prefs"
     private const val KEY_SCHEDULE = "work_schedule"
     private const val KEY_ENTRIES = "overtime_entries"
+    private const val KEY_ACTIVE_PUNCH = "active_punch"
   }
 }

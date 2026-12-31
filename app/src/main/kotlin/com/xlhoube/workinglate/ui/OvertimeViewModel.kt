@@ -48,6 +48,7 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
   val hasScheduleConfigured: StateFlow<Boolean> = repository.hasScheduleConfigured
   val schedule: StateFlow<WorkSchedule> = repository.schedule
   val entries: StateFlow<List<OvertimeEntry>> = repository.entries
+  val activePunch: StateFlow<com.xlhoube.workinglate.domain.ActivePunch?> = repository.activePunch
 
   private val _selectedFilter = MutableStateFlow(EntryFilter.ALL)
   val selectedFilter: StateFlow<EntryFilter> = _selectedFilter.asStateFlow()
@@ -64,6 +65,49 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
   init {
     viewModelScope.launch {
       _availableUpdate.value = UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+    }
+  }
+
+  fun startPunch(tag: String = "", isHoliday: Boolean = false) {
+    val nowDate = LocalDate.now()
+    val nowTime = LocalTime.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+    val punch = com.xlhoube.workinglate.domain.ActivePunch(
+      date = nowDate.format(OvertimeCalculator.dateFormatter),
+      startTime = nowTime.format(OvertimeCalculator.timeFormatter),
+      isHoliday = isHoliday,
+      tag = tag.trim(),
+    )
+    repository.setActivePunch(punch)
+    com.xlhoube.workinglate.widget.WorkingLateWidgetProvider.refreshAllWidgets(getApplication())
+    _statusMessage.value = "Iniciado às ${punch.startTime}."
+  }
+
+  fun stopPunch(note: String = "") {
+    val punch = activePunch.value ?: return
+    val startDate = runCatching { LocalDate.parse(punch.date) }.getOrDefault(LocalDate.now())
+    val startTime = runCatching {
+      LocalTime.parse(punch.startTime, OvertimeCalculator.timeFormatter)
+    }.getOrDefault(LocalTime.now().minusMinutes(1))
+    val endTime = LocalTime.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+    val effectiveEnd = if (endTime.isAfter(startTime)) endTime else startTime.plusMinutes(1)
+
+    val calculated = OvertimeCalculator.calculateFromRange(
+      date = startDate,
+      start = startTime,
+      end = effectiveEnd,
+      schedule = schedule.value,
+      note = note,
+      isHoliday = punch.isHoliday,
+      tag = punch.tag,
+    )
+    repository.setActivePunch(null)
+    com.xlhoube.workinglate.widget.WorkingLateWidgetProvider.refreshAllWidgets(getApplication())
+    if (calculated.isEmpty()) {
+      _statusMessage.value = "Terminado sem horas extras (dentro do horário ${schedule.value.formattedRange()})."
+    } else {
+      repository.addEntries(calculated)
+      val mins = calculated.sumOf { it.durationMinutes }
+      _statusMessage.value = "Registado: ${OvertimeCalculator.formatDuration(mins)}."
     }
   }
 
@@ -149,6 +193,7 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
     end: LocalTime,
     note: String,
     isHoliday: Boolean = false,
+    tag: String = "",
   ): Boolean {
     val calculated = OvertimeCalculator.calculateFromRange(
       date = date,
@@ -157,6 +202,7 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
       schedule = schedule.value,
       note = note,
       isHoliday = isHoliday,
+      tag = tag,
     )
     if (calculated.isEmpty()) {
       _statusMessage.value = "Esse intervalo está dentro do horário normal (${schedule.value.formattedRange()})."
@@ -166,6 +212,38 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
     val totalMins = calculated.sumOf { it.durationMinutes }
     val summary = calculated.joinToString(" + ") { it.type.shortLabelPt }
     _statusMessage.value = "Adicionado: $summary (${OvertimeCalculator.formatDuration(totalMins)})"
+    return true
+  }
+
+  fun updateEntry(
+    originalId: String,
+    date: LocalDate,
+    start: LocalTime,
+    end: LocalTime,
+    note: String,
+    isHoliday: Boolean,
+    tag: String,
+  ): Boolean {
+    val calculated = OvertimeCalculator.calculateFromRange(
+      date = date,
+      start = start,
+      end = end,
+      schedule = schedule.value,
+      note = note,
+      isHoliday = isHoliday,
+      tag = tag,
+    )
+    if (calculated.isEmpty()) {
+      _statusMessage.value = "Esse intervalo está dentro do horário normal (${schedule.value.formattedRange()})."
+      return false
+    }
+    if (calculated.size == 1) {
+      repository.updateEntry(calculated.first().copy(id = originalId))
+    } else {
+      repository.deleteEntry(originalId)
+      repository.addEntries(calculated)
+    }
+    _statusMessage.value = "Registo atualizado."
     return true
   }
 
@@ -179,11 +257,17 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
     _statusMessage.value = "Horário atualizado: ${newSchedule.formattedRange()}"
   }
 
-  fun buildCsvExport(): String = ExportImportManager.toCsv(entries.value)
+  private fun entriesForMonth(monthFilter: String?): List<OvertimeEntry> {
+    return if (monthFilter.isNullOrBlank()) entries.value else entries.value.filter { it.date.startsWith(monthFilter) }
+  }
 
-  fun buildJsonExport(): String = ExportImportManager.toJson(entries.value, schedule.value)
+  fun buildCsvExport(monthFilter: String? = null): String = ExportImportManager.toCsv(entriesForMonth(monthFilter))
 
-  fun buildTextSummary(): String = ExportImportManager.toPlainTextSummary(entries.value, schedule.value)
+  fun buildJsonExport(monthFilter: String? = null): String =
+    ExportImportManager.toJson(entriesForMonth(monthFilter), schedule.value)
+
+  fun buildTextSummary(monthFilter: String? = null): String =
+    ExportImportManager.toPlainTextSummary(entriesForMonth(monthFilter), schedule.value)
 
   fun importFromText(rawContent: String) {
     runCatching {

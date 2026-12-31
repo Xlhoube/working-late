@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +89,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
   val hasScheduleConfigured by vm.hasScheduleConfigured.collectAsState()
   val schedule by vm.schedule.collectAsState()
   val entries by vm.entries.collectAsState()
+  val activePunch by vm.activePunch.collectAsState()
   val statusMessage by vm.statusMessage.collectAsState()
   val availableUpdate by vm.availableUpdate.collectAsState()
   val isDownloadingUpdate by vm.isDownloadingUpdate.collectAsState()
@@ -101,7 +103,9 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
   var selectedDateFilter by remember { mutableStateOf<String?>(null) }
   var pendingQuickPunchAfterSchedule by remember { mutableStateOf(false) }
   var showManualDialog by remember { mutableStateOf(false) }
+  var editingEntry by remember { mutableStateOf<OvertimeEntry?>(null) }
   var showExportSheet by remember { mutableStateOf(false) }
+  var exportMonth by remember { mutableStateOf<java.time.YearMonth?>(java.time.YearMonth.now()) }
   var quickSuggestion by remember { mutableStateOf<QuickPunchSuggestion?>(null) }
   var manualPrefillStart by remember { mutableStateOf("18:00") }
   var manualPrefillEnd by remember { mutableStateOf("20:00") }
@@ -260,21 +264,54 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Button(
-          onClick = {
-            if (!hasScheduleConfigured) {
-              pendingQuickPunchAfterSchedule = true
-              showScheduleDialog = true
-            } else {
-              quickSuggestion = vm.evaluateQuickPunchNow()
-            }
-          },
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp),
-          shape = RoundedCornerShape(8.dp),
+        // Quick Punch & Live Start/Stop Row
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Text("Registo Rápido")
+          Button(
+            onClick = {
+              if (!hasScheduleConfigured) {
+                pendingQuickPunchAfterSchedule = true
+                showScheduleDialog = true
+              } else {
+                quickSuggestion = vm.evaluateQuickPunchNow()
+              }
+            },
+            modifier = Modifier
+              .weight(1f)
+              .height(48.dp),
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text("Registo Rápido")
+          }
+          if (activePunch == null) {
+            OutlinedButton(
+              onClick = {
+                if (!hasScheduleConfigured) {
+                  showScheduleDialog = true
+                } else {
+                  vm.startPunch()
+                }
+              },
+              modifier = Modifier
+                .weight(0.75f)
+                .height(48.dp),
+              shape = RoundedCornerShape(8.dp),
+            ) {
+              Text("Iniciar")
+            }
+          } else {
+            Button(
+              onClick = { vm.stopPunch() },
+              modifier = Modifier
+                .weight(0.95f)
+                .height(48.dp),
+              shape = RoundedCornerShape(8.dp),
+            ) {
+              Text("Terminar (${activePunch?.startTime})")
+            }
+          }
         }
 
         // Period Selector (Semana / Mês / Ano)
@@ -366,6 +403,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
               entry = entry,
               schedule = schedule,
               over100AnnualHours = over100Annual,
+              onClick = { editingEntry = entry },
               onDelete = { vm.deleteEntry(entry.id) },
             )
             HorizontalDivider()
@@ -467,16 +505,31 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
     )
   }
 
-  // Manual Entry Dialog
-  if (showManualDialog) {
+  // Manual / Edit Entry Dialog
+  if (showManualDialog || editingEntry != null) {
+    val currentEdit = editingEntry
     ManualEntryDialog(
       schedule = schedule,
-      initialStart = manualPrefillStart,
-      initialEnd = manualPrefillEnd,
-      onDismiss = { showManualDialog = false },
-      onSave = { date, start, end, note, isHoliday ->
-        if (vm.addManualRange(date, start, end, note, isHoliday)) {
+      initialDate = currentEdit?.date ?: LocalDate.now().toString(),
+      initialStart = currentEdit?.startTime ?: manualPrefillStart,
+      initialEnd = currentEdit?.endTime ?: manualPrefillEnd,
+      initialNote = currentEdit?.note ?: "",
+      initialTag = currentEdit?.tag ?: "",
+      initialHoliday = currentEdit?.type == OvertimeType.HOLIDAY,
+      title = if (currentEdit != null) "Editar Registo" else "Novo Registo",
+      onDismiss = {
+        showManualDialog = false
+        editingEntry = null
+      },
+      onSave = { date, start, end, note, isHoliday, tag ->
+        val ok = if (currentEdit != null) {
+          vm.updateEntry(currentEdit.id, date, start, end, note, isHoliday, tag)
+        } else {
+          vm.addManualRange(date, start, end, note, isHoliday, tag)
+        }
+        if (ok) {
           showManualDialog = false
+          editingEntry = null
         }
       },
     )
@@ -564,6 +617,8 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
 
   // Export / Import Sheet
   if (showExportSheet) {
+    val monthFilterStr = exportMonth?.toString()
+    val suffix = monthFilterStr ?: LocalDate.now().toString()
     ModalBottomSheet(onDismissRequest = { showExportSheet = false }) {
       Column(
         modifier = Modifier
@@ -577,6 +632,35 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           fontWeight = FontWeight.SemiBold,
         )
 
+        // Monthly report filter row
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          TextButton(
+            onClick = {
+              exportMonth = (exportMonth ?: java.time.YearMonth.now()).minusMonths(1)
+            }
+          ) {
+            Text("<")
+          }
+          TextButton(
+            onClick = {
+              exportMonth = if (exportMonth == null) java.time.YearMonth.now() else null
+            }
+          ) {
+            Text(monthFilterStr?.let { "Mês: $it" } ?: "Todos os meses")
+          }
+          TextButton(
+            onClick = {
+              exportMonth = (exportMonth ?: java.time.YearMonth.now()).plusMonths(1)
+            }
+          ) {
+            Text(">")
+          }
+        }
+
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -585,9 +669,9 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
             onClick = {
               shareFile(
                 context = context,
-                fileName = "working_late_${LocalDate.now()}.csv",
+                fileName = "working_late_$suffix.csv",
                 mimeType = "text/csv",
-                content = vm.buildCsvExport(),
+                content = vm.buildCsvExport(monthFilterStr),
               )
               showExportSheet = false
             },
@@ -598,7 +682,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           }
           OutlinedButton(
             onClick = {
-              saveCsvLauncher.launch("working_late_${LocalDate.now()}.csv")
+              saveCsvLauncher.launch("working_late_$suffix.csv")
               showExportSheet = false
             },
             modifier = Modifier.weight(1f),
@@ -616,9 +700,9 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
             onClick = {
               shareFile(
                 context = context,
-                fileName = "working_late_${LocalDate.now()}.json",
+                fileName = "working_late_$suffix.json",
                 mimeType = "application/json",
-                content = vm.buildJsonExport(),
+                content = vm.buildJsonExport(monthFilterStr),
               )
               showExportSheet = false
             },
@@ -629,7 +713,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           }
           OutlinedButton(
             onClick = {
-              saveJsonLauncher.launch("working_late_${LocalDate.now()}.json")
+              saveJsonLauncher.launch("working_late_$suffix.json")
               showExportSheet = false
             },
             modifier = Modifier.weight(1f),
@@ -647,8 +731,8 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
             onClick = {
               val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "Working Late")
-                putExtra(Intent.EXTRA_TEXT, vm.buildTextSummary())
+                putExtra(Intent.EXTRA_SUBJECT, "Working Late ($suffix)")
+                putExtra(Intent.EXTRA_TEXT, vm.buildTextSummary(monthFilterStr))
               }
               context.startActivity(Intent.createChooser(sendIntent, "Partilhar texto"))
               showExportSheet = false
@@ -697,6 +781,7 @@ private fun OvertimeEntryRow(
   entry: OvertimeEntry,
   schedule: WorkSchedule,
   over100AnnualHours: Boolean,
+  onClick: () -> Unit,
   onDelete: () -> Unit,
 ) {
   val pay = remember(entry, schedule, over100AnnualHours) {
@@ -705,6 +790,7 @@ private fun OvertimeEntryRow(
   Row(
     modifier = Modifier
       .fillMaxWidth()
+      .clickable(onClick = onClick)
       .padding(horizontal = 16.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -729,9 +815,10 @@ private fun OvertimeEntryRow(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
+      val tagSuffix = if (entry.tag.isNotBlank()) " · ${entry.tag}" else ""
       val paySuffix = if (schedule.hourlyRateEur > 0.0) " · ${OvertimeCalculator.formatEur(pay.totalEur)}" else ""
       Text(
-        text = "${entry.date} · ${entry.startTime}–${entry.endTime}$paySuffix",
+        text = "${entry.date} · ${entry.startTime}–${entry.endTime}$tagSuffix$paySuffix",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -872,16 +959,22 @@ private fun QuickPunchDialog(
 @Composable
 private fun ManualEntryDialog(
   schedule: WorkSchedule,
+  initialDate: String = LocalDate.now().toString(),
   initialStart: String,
   initialEnd: String,
+  initialNote: String = "",
+  initialTag: String = "",
+  initialHoliday: Boolean = false,
+  title: String = "Novo Registo",
   onDismiss: () -> Unit,
-  onSave: (LocalDate, LocalTime, LocalTime, String, Boolean) -> Unit,
+  onSave: (LocalDate, LocalTime, LocalTime, String, Boolean, String) -> Unit,
 ) {
-  var dateText by remember { mutableStateOf(LocalDate.now().toString()) }
+  var dateText by remember { mutableStateOf(initialDate) }
   var startText by remember { mutableStateOf(initialStart) }
   var endText by remember { mutableStateOf(initialEnd) }
-  var note by remember { mutableStateOf("") }
-  var isHoliday by remember { mutableStateOf(false) }
+  var note by remember { mutableStateOf(initialNote) }
+  var tag by remember { mutableStateOf(initialTag) }
+  var isHoliday by remember { mutableStateOf(initialHoliday) }
 
   val parsedDate = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
   val parsedStart = runCatching { LocalTime.parse(startText.trim(), OvertimeCalculator.timeFormatter) }.getOrNull()
@@ -907,7 +1000,7 @@ private fun ManualEntryDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Novo Registo", fontWeight = FontWeight.SemiBold) },
+    title = { Text(title, fontWeight = FontWeight.SemiBold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CleanTextField(
@@ -930,12 +1023,20 @@ private fun ManualEntryDialog(
             modifier = Modifier.weight(1f),
           )
         }
-        CleanTextField(
-          value = note,
-          onValueChange = { note = it },
-          label = "Nota (opcional)",
-          modifier = Modifier.fillMaxWidth(),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          CleanTextField(
+            value = tag,
+            onValueChange = { tag = it },
+            label = "Local / Projeto",
+            modifier = Modifier.weight(1f),
+          )
+          CleanTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = "Nota",
+            modifier = Modifier.weight(1f),
+          )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
           Checkbox(
             checked = effectiveHoliday,
@@ -982,7 +1083,7 @@ private fun ManualEntryDialog(
         enabled = parsedDate != null && parsedStart != null && parsedEnd != null && previewEntries.isNotEmpty(),
         onClick = {
           if (parsedDate != null && parsedStart != null && parsedEnd != null) {
-            onSave(parsedDate, parsedStart, parsedEnd, note, isHoliday)
+            onSave(parsedDate, parsedStart, parsedEnd, note, isHoliday, tag)
           }
         },
       ) {
