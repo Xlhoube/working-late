@@ -7,37 +7,24 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material.icons.filled.Weekend
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -50,7 +37,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -63,8 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -111,7 +95,6 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
       context.contentResolver.openOutputStream(it)?.use { out ->
         out.write(vm.buildCsvExport().toByteArray(Charsets.UTF_8))
       }
-      snackbarHostState.currentSnackbarData?.dismiss()
     }
   }
 
@@ -154,17 +137,17 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
       TopAppBar(
         title = {
           Column {
-            Text("Working Late", fontWeight = FontWeight.Bold)
+            Text("Working Late", fontWeight = FontWeight.SemiBold)
             Text(
-              text = "Horário: ${schedule.formattedRange()}",
-              style = MaterialTheme.typography.labelMedium,
+              text = schedule.formattedRange(),
+              style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         },
         actions = {
           IconButton(onClick = { showScheduleDialog = true }) {
-            Icon(Icons.Default.Schedule, contentDescription = "Configurar horário")
+            Icon(Icons.Default.Schedule, contentDescription = "Horário")
           }
           IconButton(onClick = { showExportSheet = true }) {
             Icon(Icons.Default.Share, contentDescription = "Exportar / Importar")
@@ -178,95 +161,47 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           manualPrefillStart = schedule.endTime.format(OvertimeCalculator.timeFormatter)
           manualPrefillEnd = schedule.endTime.plusHours(1).format(OvertimeCalculator.timeFormatter)
           showManualDialog = true
-        }
+        },
+        shape = RoundedCornerShape(14.dp),
       ) {
-        Icon(Icons.Default.Add, contentDescription = "Registo manual")
+        Icon(Icons.Default.Add, contentDescription = "Adicionar")
       }
     },
     snackbarHost = { SnackbarHost(snackbarHostState) },
   ) { padding ->
-    LazyColumn(
+    Column(
       modifier = Modifier
         .fillMaxSize()
         .padding(padding),
-      contentPadding = PaddingValues(16.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      // Quick Punch Hero Card
-      item {
-        Card(
-          colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-          ),
-          shape = RoundedCornerShape(20.dp),
-          modifier = Modifier.fillMaxWidth(),
+      // Quick Punch Action
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Button(
+          onClick = { quickSuggestion = vm.evaluateQuickPunchNow() },
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp),
+          shape = RoundedCornerShape(8.dp),
         ) {
-          Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(
-                imageVector = Icons.Default.Bolt,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-              )
-              Spacer(Modifier.width(8.dp))
-              Text(
-                text = "Registo Rápido Inteligente",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-              )
-            }
-            Text(
-              text = "Deteta automaticamente se estás a trabalhar antes das ${
-                schedule.startTime.format(OvertimeCalculator.timeFormatter)
-              } ou depois das ${
-                schedule.endTime.format(OvertimeCalculator.timeFormatter)
-              }.",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-            )
-            Button(
-              onClick = { quickSuggestion = vm.evaluateQuickPunchNow() },
-              modifier = Modifier.fillMaxWidth(),
-              shape = RoundedCornerShape(12.dp),
-            ) {
-              Icon(Icons.Default.Bolt, contentDescription = null)
-              Spacer(Modifier.width(8.dp))
-              Text("Registar Hora Extra Agora")
-            }
-          }
+          Text("Registo Rápido")
         }
-      }
 
-      // Monthly Summary Row
-      item {
+        // Plain Monthly Summary
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          SummaryMetricCard(
-            title = "Este Mês",
-            value = OvertimeCalculator.formatDuration(monthTotal),
-            modifier = Modifier.weight(1f),
-          )
-          SummaryMetricCard(
-            title = "Antes",
-            value = OvertimeCalculator.formatDuration(monthBefore),
-            modifier = Modifier.weight(1f),
-          )
-          SummaryMetricCard(
-            title = "Depois",
-            value = OvertimeCalculator.formatDuration(monthAfter),
-            modifier = Modifier.weight(1f),
-          )
+          SummaryItem(label = "Mês", value = OvertimeCalculator.formatDuration(monthTotal))
+          SummaryItem(label = "Antes", value = OvertimeCalculator.formatDuration(monthBefore))
+          SummaryItem(label = "Depois", value = OvertimeCalculator.formatDuration(monthAfter))
         }
-      }
 
-      // Filter Chips
-      item {
+        // Filter Chips
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           items(EntryFilter.entries) { item ->
             FilterChip(
@@ -278,32 +213,34 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
         }
       }
 
-      // Empty State or Entries List
+      HorizontalDivider()
+
+      // Flat Entries List
       if (filteredEntries.isEmpty()) {
-        item {
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(vertical = 32.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = "Sem registos de horas extras.\nUsa o Registo Rápido ou o botão +.",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
-      } else {
-        items(filteredEntries, key = { it.id }) { entry ->
-          OvertimeEntryCard(
-            entry = entry,
-            onDelete = { vm.deleteEntry(entry.id) },
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "Sem registos.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
+      } else {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+          items(filteredEntries, key = { it.id }) { entry ->
+            OvertimeEntryRow(
+              entry = entry,
+              onDelete = { vm.deleteEntry(entry.id) },
+            )
+            HorizontalDivider()
+          }
+          item { Spacer(Modifier.height(80.dp)) }
+        }
       }
-
-      item { Spacer(Modifier.height(72.dp)) }
     }
   }
 
@@ -358,26 +295,20 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
     )
   }
 
-  // Export / Import Bottom Sheet
+  // Export / Import Sheet
   if (showExportSheet) {
     ModalBottomSheet(onDismissRequest = { showExportSheet = false }) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
           .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Text(
-          text = "Exportar & Importar Dados",
-          style = MaterialTheme.typography.titleLarge,
-          fontWeight = FontWeight.Bold,
+          text = "Exportar / Importar",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.SemiBold,
         )
-        Text(
-          text = "Exporta em CSV ou JSON para abrir em Excel, Google Sheets ou qualquer outra aplicação.",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(4.dp))
 
         Button(
           onClick = {
@@ -390,25 +321,23 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
             showExportSheet = false
           },
           modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(8.dp),
         ) {
-          Icon(Icons.Default.Share, contentDescription = null)
-          Spacer(Modifier.width(8.dp))
-          Text("Partilhar CSV (outra app / Excel)")
+          Text("Partilhar CSV")
         }
 
-        FilledTonalButton(
+        OutlinedButton(
           onClick = {
             saveCsvLauncher.launch("working_late_${LocalDate.now()}.csv")
             showExportSheet = false
           },
           modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(8.dp),
         ) {
-          Icon(Icons.Default.FileDownload, contentDescription = null)
-          Spacer(Modifier.width(8.dp))
-          Text("Guardar ficheiro CSV")
+          Text("Guardar CSV")
         }
 
-        FilledTonalButton(
+        OutlinedButton(
           onClick = {
             shareFile(
               context = context,
@@ -419,10 +348,9 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
             showExportSheet = false
           },
           modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(8.dp),
         ) {
-          Icon(Icons.Default.Share, contentDescription = null)
-          Spacer(Modifier.width(8.dp))
-          Text("Partilhar JSON (backup estruturado)")
+          Text("Partilhar JSON")
         }
 
         OutlinedButton(
@@ -431,27 +359,25 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
             showExportSheet = false
           },
           modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(8.dp),
         ) {
-          Icon(Icons.Default.FileDownload, contentDescription = null)
-          Spacer(Modifier.width(8.dp))
-          Text("Guardar ficheiro JSON")
+          Text("Guardar JSON")
         }
 
         OutlinedButton(
           onClick = {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
               type = "text/plain"
-              putExtra(Intent.EXTRA_SUBJECT, "Working Late — Horas Extras")
+              putExtra(Intent.EXTRA_SUBJECT, "Working Late")
               putExtra(Intent.EXTRA_TEXT, vm.buildTextSummary())
             }
-            context.startActivity(Intent.createChooser(sendIntent, "Partilhar resumo"))
+            context.startActivity(Intent.createChooser(sendIntent, "Partilhar texto"))
             showExportSheet = false
           },
           modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(8.dp),
         ) {
-          Icon(Icons.Default.Share, contentDescription = null)
-          Spacer(Modifier.width(8.dp))
-          Text("Partilhar Resumo em Texto")
+          Text("Partilhar Texto")
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -462,109 +388,78 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
             showExportSheet = false
           },
           modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(8.dp),
         ) {
-          Icon(Icons.Default.FileUpload, contentDescription = null)
-          Spacer(Modifier.width(8.dp))
-          Text("Importar CSV ou JSON")
+          Text("Importar CSV / JSON")
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
       }
     }
   }
 }
 
 @Composable
-private fun SummaryMetricCard(title: String, value: String, modifier: Modifier = Modifier) {
-  Card(
-    modifier = modifier,
-    shape = RoundedCornerShape(14.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-  ) {
-    Column(modifier = Modifier.padding(12.dp)) {
-      Text(
-        text = title,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-      Spacer(Modifier.height(4.dp))
-      Text(
-        text = value,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-      )
-    }
+private fun SummaryItem(label: String, value: String) {
+  Column {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+      text = value,
+      style = MaterialTheme.typography.titleMedium,
+      fontWeight = FontWeight.SemiBold,
+    )
   }
 }
 
 @Composable
-private fun OvertimeEntryCard(entry: OvertimeEntry, onDelete: () -> Unit) {
-  val (badgeColor, icon) = overtimeVisuals(entry.type)
-  Card(
-    modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(16.dp),
+private fun OvertimeEntryRow(entry: OvertimeEntry, onDelete: () -> Unit) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 16.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(14.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Surface(
-        color = badgeColor.copy(alpha = 0.16f),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.size(44.dp),
+    Column(modifier = Modifier.weight(1f)) {
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Box(contentAlignment = Alignment.Center) {
-          Icon(icon, contentDescription = null, tint = badgeColor)
-        }
-      }
-      Spacer(Modifier.width(12.dp))
-      Column(modifier = Modifier.weight(1f)) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Text(
-            text = entry.type.labelPt,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = badgeColor,
-          )
-          Text(
-            text = "• ${OvertimeCalculator.formatDuration(entry.durationMinutes)}",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-          )
-        }
         Text(
-          text = "${entry.date}  |  ${entry.startTime} – ${entry.endTime}",
-          style = MaterialTheme.typography.bodySmall,
+          text = entry.type.labelPt,
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+          text = OvertimeCalculator.formatDuration(entry.durationMinutes),
+          style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (entry.note.isNotBlank()) {
-          Text(
-            text = entry.note,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 2.dp),
-          )
-        }
       }
-      IconButton(onClick = onDelete) {
-        Icon(
-          Icons.Default.Delete,
-          contentDescription = "Eliminar",
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      Text(
+        text = "${entry.date} · ${entry.startTime}–${entry.endTime}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      if (entry.note.isNotBlank()) {
+        Text(
+          text = entry.note,
+          style = MaterialTheme.typography.bodySmall,
+          modifier = Modifier.padding(top = 2.dp),
         )
       }
     }
+    IconButton(onClick = onDelete) {
+      Icon(
+        Icons.Default.Delete,
+        contentDescription = "Eliminar",
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
   }
-}
-
-private fun overtimeVisuals(type: OvertimeType): Pair<Color, ImageVector> = when (type) {
-  OvertimeType.BEFORE_SHIFT -> Color(0xFFD97706) to Icons.Default.WbSunny
-  OvertimeType.AFTER_SHIFT -> Color(0xFF4F46E5) to Icons.Default.NightsStay
-  OvertimeType.OFF_DAY -> Color(0xFF0D9488) to Icons.Default.Weekend
 }
 
 @Composable
@@ -580,20 +475,19 @@ private fun QuickPunchDialog(
       var note by remember { mutableStateOf("") }
       AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(suggestion.headline, fontWeight = FontWeight.Bold) },
+        title = { Text(suggestion.type.labelPt, fontWeight = FontWeight.SemiBold) },
         text = {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(suggestion.detail)
             Text(
-              text = "Período: ${suggestion.startTime.format(OvertimeCalculator.timeFormatter)} – ${
+              text = "${suggestion.startTime.format(OvertimeCalculator.timeFormatter)} – ${
                 suggestion.endTime.format(OvertimeCalculator.timeFormatter)
-              }",
-              fontWeight = FontWeight.SemiBold,
+              } (${OvertimeCalculator.formatDuration(suggestion.durationMinutes)})",
+              fontWeight = FontWeight.Medium,
             )
             OutlinedTextField(
               value = note,
               onValueChange = { note = it },
-              label = { Text("Nota opcional") },
+              label = { Text("Nota (opcional)") },
               singleLine = true,
               modifier = Modifier.fillMaxWidth(),
             )
@@ -601,7 +495,7 @@ private fun QuickPunchDialog(
         },
         confirmButton = {
           Button(onClick = { onConfirmOvertime(suggestion, note) }) {
-            Text("Confirmar Registo")
+            Text("Registar")
           }
         },
         dismissButton = {
@@ -613,14 +507,11 @@ private fun QuickPunchDialog(
     is QuickPunchSuggestion.WithinNormalShift -> {
       AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Dentro do horário normal") },
+        title = { Text("Horário normal") },
         text = {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-              "Agora são ${suggestion.currentTime.format(OvertimeCalculator.timeFormatter)}, dentro do teu horário (${suggestion.schedule.formattedRange()})."
-            )
-            Text("Queres registar uma hora extra manualmente?")
-          }
+          Text(
+            "São ${suggestion.currentTime.format(OvertimeCalculator.timeFormatter)} (horário: ${suggestion.schedule.formattedRange()}). Queres registar manualmente?"
+          )
         },
         confirmButton = {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -663,7 +554,7 @@ private fun ManualEntryDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Registo Manual", fontWeight = FontWeight.Bold) },
+    title = { Text("Novo Registo", fontWeight = FontWeight.SemiBold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
@@ -677,14 +568,14 @@ private fun ManualEntryDialog(
           OutlinedTextField(
             value = startText,
             onValueChange = { startText = it },
-            label = { Text("Início (HH:mm)") },
+            label = { Text("Início") },
             singleLine = true,
             modifier = Modifier.weight(1f),
           )
           OutlinedTextField(
             value = endText,
             onValueChange = { endText = it },
-            label = { Text("Fim (HH:mm)") },
+            label = { Text("Fim") },
             singleLine = true,
             modifier = Modifier.weight(1f),
           )
@@ -692,47 +583,36 @@ private fun ManualEntryDialog(
         OutlinedTextField(
           value = note,
           onValueChange = { note = it },
-          label = { Text("Nota opcional") },
+          label = { Text("Nota (opcional)") },
           singleLine = true,
           modifier = Modifier.fillMaxWidth(),
         )
 
-        // Live automatic classification preview
-        Surface(
-          color = MaterialTheme.colorScheme.secondaryContainer,
-          shape = RoundedCornerShape(10.dp),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(modifier = Modifier.padding(10.dp)) {
-            if (parsedDate == null || parsedStart == null || parsedEnd == null) {
-              Text(
-                "Usa o formato AAAA-MM-DD e HH:mm.",
-                style = MaterialTheme.typography.bodySmall,
-              )
-            } else if (!parsedEnd.isAfter(parsedStart)) {
-              Text(
-                "A hora de fim tem de ser posterior à hora de início.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-              )
-            } else if (previewEntries.isEmpty()) {
-              Text(
-                "Sem horas extras (dentro do horário ${schedule.formattedRange()}).",
-                style = MaterialTheme.typography.bodySmall,
-              )
-            } else {
-              Text(
-                "Deteção automática:",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-              )
-              previewEntries.forEach { e ->
-                Text(
-                  "• ${e.type.labelPt}: ${e.startTime}–${e.endTime} (${OvertimeCalculator.formatDuration(e.durationMinutes)})",
-                  style = MaterialTheme.typography.bodySmall,
-                )
-              }
-            }
+        if (parsedDate == null || parsedStart == null || parsedEnd == null) {
+          Text(
+            "Formato: AAAA-MM-DD e HH:mm",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        } else if (!parsedEnd.isAfter(parsedStart)) {
+          Text(
+            "A hora de fim tem de ser posterior ao início.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+          )
+        } else if (previewEntries.isEmpty()) {
+          Text(
+            "Dentro do horário normal (${schedule.formattedRange()}).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        } else {
+          previewEntries.forEach { e ->
+            Text(
+              "${e.type.labelPt}: ${e.startTime}–${e.endTime} (${OvertimeCalculator.formatDuration(e.durationMinutes)})",
+              style = MaterialTheme.typography.bodySmall,
+              fontWeight = FontWeight.Medium,
+            )
           }
         }
       }
@@ -771,30 +651,25 @@ private fun ScheduleDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Horário de Trabalho", fontWeight = FontWeight.Bold) },
+    title = { Text("Horário de Trabalho", fontWeight = FontWeight.SemiBold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-          "Define o teu horário normal para a app identificar automaticamente horas extras antes e depois.",
-          style = MaterialTheme.typography.bodySmall,
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedTextField(
             value = startText,
             onValueChange = { startText = it },
-            label = { Text("Entrada (HH:mm)") },
+            label = { Text("Entrada") },
             singleLine = true,
             modifier = Modifier.weight(1f),
           )
           OutlinedTextField(
             value = endText,
             onValueChange = { endText = it },
-            label = { Text("Saída (HH:mm)") },
+            label = { Text("Saída") },
             singleLine = true,
             modifier = Modifier.weight(1f),
           )
         }
-        Text("Dias úteis:", style = MaterialTheme.typography.labelMedium)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           items((1..7).toList()) { day ->
             val selected = day in selectedDays
@@ -845,5 +720,5 @@ private fun shareFile(context: Context, fileName: String, mimeType: String, cont
     putExtra(Intent.EXTRA_STREAM, uri)
     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
   }
-  context.startActivity(Intent.createChooser(intent, "Exportar horas extras"))
+  context.startActivity(Intent.createChooser(intent, "Exportar"))
 }
