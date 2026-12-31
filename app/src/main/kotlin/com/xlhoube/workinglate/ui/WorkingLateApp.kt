@@ -197,6 +197,13 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
                   showExportSheet = true
                 },
               )
+              DropdownMenuItem(
+                text = { Text("Procurar atualizações") },
+                onClick = {
+                  showMenu = false
+                  vm.checkForUpdatesManually()
+                },
+              )
             }
           }
         },

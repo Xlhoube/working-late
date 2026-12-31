@@ -33,29 +33,56 @@ data class AppUpdateInfo(
 )
 
 object UpdateChecker {
-  private const val LATEST_RELEASE_URL =
+  private const val LATEST_RELEASE_API_URL =
     "https://api.github.com/repos/Xlhoube/working-late/releases/latest"
+  private const val LATEST_RELEASE_WEB_URL =
+    "https://github.com/Xlhoube/working-late/releases/latest"
 
   private val json = Json { ignoreUnknownKeys = true }
 
   suspend fun checkForUpdate(currentVersion: String): AppUpdateInfo? = withContext(Dispatchers.IO) {
-    runCatching {
-      val conn = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
-        requestMethod = "GET"
-        connectTimeout = 5000
-        readTimeout = 5000
-        setRequestProperty("Accept", "application/vnd.github+json")
-        setRequestProperty("User-Agent", "WorkingLate-Android")
-      }
-      try {
-        if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
-        val body = conn.inputStream.bufferedReader().use { it.readText() }
-        parseUpdateIfNewer(body, currentVersion)
-      } finally {
-        conn.disconnect()
-      }
-    }.getOrNull()
+    checkViaApi(currentVersion) ?: checkViaWebRedirect(currentVersion)
   }
+
+  private fun checkViaApi(currentVersion: String): AppUpdateInfo? = runCatching {
+    val conn = (URL(LATEST_RELEASE_API_URL).openConnection() as HttpURLConnection).apply {
+      requestMethod = "GET"
+      connectTimeout = 6000
+      readTimeout = 6000
+      setRequestProperty("Accept", "application/vnd.github+json")
+      setRequestProperty("User-Agent", "WorkingLate-Android")
+    }
+    try {
+      if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
+      val body = conn.inputStream.bufferedReader().use { it.readText() }
+      parseUpdateIfNewer(body, currentVersion)
+    } finally {
+      conn.disconnect()
+    }
+  }.getOrNull()
+
+  private fun checkViaWebRedirect(currentVersion: String): AppUpdateInfo? = runCatching {
+    val conn = (URL(LATEST_RELEASE_WEB_URL).openConnection() as HttpURLConnection).apply {
+      requestMethod = "HEAD"
+      instanceFollowRedirects = false
+      connectTimeout = 6000
+      readTimeout = 6000
+      setRequestProperty("User-Agent", "WorkingLate-Android")
+    }
+    try {
+      val location = conn.getHeaderField("Location") ?: return@runCatching null
+      val tag = location.substringAfterLast("/tag/", "").trim()
+      if (tag.isBlank() || !isNewerVersion(tag, currentVersion)) return@runCatching null
+      AppUpdateInfo(
+        versionTag = tag,
+        title = tag,
+        changelog = "Nova versão $tag disponível no GitHub.",
+        downloadUrl = "https://github.com/Xlhoube/working-late/releases/download/$tag/working-late-$tag.apk",
+      )
+    } finally {
+      conn.disconnect()
+    }
+  }.getOrNull()
 
   suspend fun downloadApk(
     context: Context,

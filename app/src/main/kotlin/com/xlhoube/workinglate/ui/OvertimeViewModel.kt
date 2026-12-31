@@ -67,6 +67,17 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
+  fun checkForUpdatesManually() {
+    viewModelScope.launch {
+      val update = UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+      if (update != null) {
+        _availableUpdate.value = update
+      } else {
+        _statusMessage.value = "Já tens a versão mais recente (v${BuildConfig.VERSION_NAME})."
+      }
+    }
+  }
+
   fun dismissUpdate() {
     if (!_isDownloadingUpdate.value) {
       _availableUpdate.value = null
