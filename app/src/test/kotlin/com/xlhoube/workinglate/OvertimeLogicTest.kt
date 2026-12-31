@@ -161,4 +161,42 @@ class OvertimeLogicTest {
     quick as QuickPunchSuggestion.OvertimeDetected
     assertEquals(OvertimeType.HOLIDAY, quick.type)
   }
+
+  @Test
+  fun portugueseOvertimePay_followsArt268() {
+    val rate = 10.0
+
+    // 2h on workday (<= 100h/year): 1h * 10 * 1.25 (12.50) + 1h * 10 * 1.375 (13.75) = 26.25
+    val workday2h = OvertimeCalculator.calculateFromRange(
+      date = monday,
+      start = LocalTime.of(18, 0),
+      end = LocalTime.of(20, 0),
+      schedule = schedule,
+    ).first()
+    val payUnder100 = OvertimeCalculator.calculatePortuguesePay(workday2h, rate, over100AnnualHours = false)
+    assertEquals(26.25, payUnder100.totalEur, 0.01)
+    assertEquals("+25% / +37,5%", payUnder100.percentageLabel)
+
+    // 2h on workday (> 100h/year): 1h * 10 * 1.50 (15.00) + 1h * 10 * 1.75 (17.50) = 32.50
+    val payOver100 = OvertimeCalculator.calculatePortuguesePay(workday2h, rate, over100AnnualHours = true)
+    assertEquals(32.50, payOver100.totalEur, 0.01)
+    assertEquals("+50% / +75%", payOver100.percentageLabel)
+
+    // 2h on holiday (<= 100h/year): 2h * 10 * 1.50 = 30.00 (+50%)
+    val holiday2h = OvertimeCalculator.calculateFromRange(
+      date = monday,
+      start = LocalTime.of(9, 0),
+      end = LocalTime.of(11, 0),
+      schedule = schedule,
+      isHoliday = true,
+    ).first()
+    val holUnder100 = OvertimeCalculator.calculatePortuguesePay(holiday2h, rate, over100AnnualHours = false)
+    assertEquals(30.0, holUnder100.totalEur, 0.01)
+    assertEquals("+50%", holUnder100.percentageLabel)
+
+    // 2h on holiday (> 100h/year): 2h * 10 * 2.00 = 40.00 (+100%)
+    val holOver100 = OvertimeCalculator.calculatePortuguesePay(holiday2h, rate, over100AnnualHours = true)
+    assertEquals(40.0, holOver100.totalEur, 0.01)
+    assertEquals("+100%", holOver100.percentageLabel)
+  }
 }

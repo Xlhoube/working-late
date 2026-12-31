@@ -183,4 +183,19 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
     val after = monthEntries.filter { it.type == OvertimeType.AFTER_SHIFT }.sumOf { it.durationMinutes }
     return Triple(total, before, after)
   }
+
+  fun isOver100AnnualHours(list: List<OvertimeEntry>): Boolean {
+    val yearPrefix = "${LocalDate.now().year}-"
+    val annualMinutes = list.filter { it.date.startsWith(yearPrefix) }.sumOf { it.durationMinutes }
+    return annualMinutes > 6000
+  }
+
+  fun currentMonthTotalEur(list: List<OvertimeEntry>, currentSchedule: WorkSchedule): Double {
+    if (currentSchedule.hourlyRateEur <= 0.0) return 0.0
+    val ymPrefix = YearMonth.now().toString()
+    val over100 = isOver100AnnualHours(list)
+    return list
+      .filter { it.date.startsWith(ymPrefix) }
+      .sumOf { OvertimeCalculator.calculatePortuguesePay(it, currentSchedule.hourlyRateEur, over100).totalEur }
+  }
 }

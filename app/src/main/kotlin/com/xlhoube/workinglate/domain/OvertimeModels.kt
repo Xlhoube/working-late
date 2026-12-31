@@ -24,6 +24,8 @@ data class WorkSchedule(
   val endMinute: Int = 0,
   /** ISO day of week values: 1 (Monday) .. 7 (Sunday) */
   val workDays: Set<Int> = setOf(1, 2, 3, 4, 5),
+  /** Base hourly rate in EUR for Portuguese overtime pay calculation (0.0 = not set) */
+  val hourlyRateEur: Double = 0.0,
 ) {
   val startTime: LocalTime
     get() = LocalTime.of(startHour.coerceIn(0, 23), startMinute.coerceIn(0, 59))
@@ -233,4 +235,57 @@ object OvertimeCalculator {
     DayOfWeek.SATURDAY -> "Sáb"
     DayOfWeek.SUNDAY -> "Dom"
   }
+
+  /**
+   * Calculates overtime pay and legal percentage under Portuguese Labour Code
+   * (Código do Trabalho, Art.º 268.º, atualizado pela Lei n.º 13/2023):
+   * - Up to 100h/year:
+   *   - Workday: 1st hour +25% (x1.25), subsequent hours +37.5% (x1.375)
+   *   - Off-day / Holiday: +50% (x1.50)
+   * - Above 100h/year:
+   *   - Workday: 1st hour +50% (x1.50), subsequent hours +75% (x1.75)
+   *   - Off-day / Holiday: +100% (x2.00)
+   */
+  fun calculatePortuguesePay(
+    entry: OvertimeEntry,
+    hourlyRateEur: Double,
+    over100AnnualHours: Boolean = false,
+  ): OvertimePayBreakdown {
+    val safeRate = hourlyRateEur.coerceAtLeast(0.0)
+    val mins = entry.durationMinutes.coerceAtLeast(0)
+
+    return when (entry.type) {
+      OvertimeType.OFF_DAY, OvertimeType.HOLIDAY -> {
+        val multiplier = if (over100AnnualHours) 2.0 else 1.5
+        val pctLabel = if (over100AnnualHours) "+100%" else "+50%"
+        val total = (mins / 60.0) * safeRate * multiplier
+        OvertimePayBreakdown(totalEur = total, percentageLabel = pctLabel)
+      }
+
+      OvertimeType.BEFORE_SHIFT, OvertimeType.AFTER_SHIFT -> {
+        val firstHourMins = mins.coerceAtMost(60)
+        val extraMins = (mins - 60).coerceAtLeast(0)
+        val firstMult = if (over100AnnualHours) 1.5 else 1.25
+        val extraMult = if (over100AnnualHours) 1.75 else 1.375
+
+        val total = ((firstHourMins / 60.0) * safeRate * firstMult) +
+          ((extraMins / 60.0) * safeRate * extraMult)
+
+        val pctLabel = when {
+          extraMins > 0 && over100AnnualHours -> "+50% / +75%"
+          extraMins > 0 -> "+25% / +37,5%"
+          over100AnnualHours -> "+50%"
+          else -> "+25%"
+        }
+        OvertimePayBreakdown(totalEur = total, percentageLabel = pctLabel)
+      }
+    }
+  }
+
+  fun formatEur(amount: Double): String = String.format(java.util.Locale("pt", "PT"), "%.2f €", amount)
 }
+
+data class OvertimePayBreakdown(
+  val totalEur: Double,
+  val percentageLabel: String,
+)

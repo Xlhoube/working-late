@@ -141,6 +141,8 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
   val (monthTotal, monthBefore, monthAfter) = remember(entries) {
     vm.currentMonthTotals(entries)
   }
+  val over100Annual = remember(entries) { vm.isOver100AnnualHours(entries) }
+  val monthTotalEur = remember(entries, schedule) { vm.currentMonthTotalEur(entries, schedule) }
 
   Scaffold(
     topBar = {
@@ -149,7 +151,15 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           Column {
             Text("Working Late", fontWeight = FontWeight.SemiBold)
             Text(
-              text = if (hasScheduleConfigured) schedule.formattedRange() else "Sem horário definido",
+              text = if (hasScheduleConfigured) {
+                if (schedule.hourlyRateEur > 0.0) {
+                  "${schedule.formattedRange()} · ${OvertimeCalculator.formatEur(schedule.hourlyRateEur)}/h"
+                } else {
+                  schedule.formattedRange()
+                }
+              } else {
+                "Sem horário definido"
+              },
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -216,6 +226,9 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           SummaryItem(label = "Mês", value = OvertimeCalculator.formatDuration(monthTotal))
           SummaryItem(label = "Antes", value = OvertimeCalculator.formatDuration(monthBefore))
           SummaryItem(label = "Depois", value = OvertimeCalculator.formatDuration(monthAfter))
+          if (schedule.hourlyRateEur > 0.0) {
+            SummaryItem(label = "Valor", value = OvertimeCalculator.formatEur(monthTotalEur))
+          }
         }
 
         // Filter Chips
@@ -251,6 +264,8 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           items(filteredEntries, key = { it.id }) { entry ->
             OvertimeEntryRow(
               entry = entry,
+              hourlyRateEur = schedule.hourlyRateEur,
+              over100AnnualHours = over100Annual,
               onDelete = { vm.deleteEntry(entry.id) },
             )
             HorizontalDivider()
@@ -495,7 +510,15 @@ private fun SummaryItem(label: String, value: String) {
 }
 
 @Composable
-private fun OvertimeEntryRow(entry: OvertimeEntry, onDelete: () -> Unit) {
+private fun OvertimeEntryRow(
+  entry: OvertimeEntry,
+  hourlyRateEur: Double,
+  over100AnnualHours: Boolean,
+  onDelete: () -> Unit,
+) {
+  val pay = remember(entry, hourlyRateEur, over100AnnualHours) {
+    OvertimeCalculator.calculatePortuguesePay(entry, hourlyRateEur, over100AnnualHours)
+  }
   Row(
     modifier = Modifier
       .fillMaxWidth()
@@ -517,9 +540,15 @@ private fun OvertimeEntryRow(entry: OvertimeEntry, onDelete: () -> Unit) {
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Text(
+          text = pay.percentageLabel,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
+      val paySuffix = if (hourlyRateEur > 0.0) " · ${OvertimeCalculator.formatEur(pay.totalEur)}" else ""
       Text(
-        text = "${entry.date} · ${entry.startTime}–${entry.endTime}",
+        text = "${entry.date} · ${entry.startTime}–${entry.endTime}$paySuffix",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -760,10 +789,14 @@ private fun ScheduleDialog(
 ) {
   var startText by remember { mutableStateOf(current.startTime.format(OvertimeCalculator.timeFormatter)) }
   var endText by remember { mutableStateOf(current.endTime.format(OvertimeCalculator.timeFormatter)) }
+  var hourlyRateText by remember {
+    mutableStateOf(if (current.hourlyRateEur > 0.0) current.hourlyRateEur.toString() else "")
+  }
   var selectedDays by remember { mutableStateOf(current.workDays) }
 
   val parsedStart = runCatching { LocalTime.parse(startText.trim(), OvertimeCalculator.timeFormatter) }.getOrNull()
   val parsedEnd = runCatching { LocalTime.parse(endText.trim(), OvertimeCalculator.timeFormatter) }.getOrNull()
+  val parsedRate = hourlyRateText.trim().replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
   val valid = parsedStart != null && parsedEnd != null && parsedEnd.isAfter(parsedStart)
 
   AlertDialog(
@@ -794,6 +827,19 @@ private fun ScheduleDialog(
             modifier = Modifier.weight(1f),
           )
         }
+        OutlinedTextField(
+          value = hourlyRateText,
+          onValueChange = { hourlyRateText = it },
+          label = { Text("Valor/hora normal (€)") },
+          placeholder = { Text("Ex.: 10.00") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+          text = "Lei PT (Art.º 268.º CT): +25% 1.ªh / +37,5% seg. em dia útil; +50% em folga/feriado (+50%/+75%/+100% após 100h/ano).",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           items((1..7).toList()) { day ->
             val selected = day in selectedDays
@@ -820,6 +866,7 @@ private fun ScheduleDialog(
                 endHour = parsedEnd.hour,
                 endMinute = parsedEnd.minute,
                 workDays = selectedDays,
+                hourlyRateEur = parsedRate,
               )
             )
           }
