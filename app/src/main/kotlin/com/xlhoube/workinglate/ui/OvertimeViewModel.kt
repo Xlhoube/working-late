@@ -29,6 +29,19 @@ enum class EntryFilter(val labelPt: String) {
   HOLIDAY("Feriado"),
 }
 
+enum class SummaryPeriod(val labelPt: String) {
+  WEEK("Semana"),
+  MONTH("Mês"),
+  YEAR("Ano"),
+}
+
+data class PeriodSummary(
+  val totalMinutes: Int,
+  val beforeMinutes: Int,
+  val afterMinutes: Int,
+  val totalEur: Double,
+)
+
 class OvertimeViewModel(application: Application) : AndroidViewModel(application) {
   private val repository = OvertimeRepository(application)
 
@@ -175,27 +188,45 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
-  fun currentMonthTotals(list: List<OvertimeEntry>): Triple<Int, Int, Int> {
-    val ymPrefix = YearMonth.now().toString() // YYYY-MM
-    val monthEntries = list.filter { it.date.startsWith(ymPrefix) }
-    val total = monthEntries.sumOf { it.durationMinutes }
-    val before = monthEntries.filter { it.type == OvertimeType.BEFORE_SHIFT }.sumOf { it.durationMinutes }
-    val after = monthEntries.filter { it.type == OvertimeType.AFTER_SHIFT }.sumOf { it.durationMinutes }
-    return Triple(total, before, after)
+  fun periodTotals(
+    list: List<OvertimeEntry>,
+    period: SummaryPeriod,
+    currentSchedule: WorkSchedule,
+    today: LocalDate = LocalDate.now(),
+  ): PeriodSummary {
+    val weekStart = today.with(java.time.DayOfWeek.MONDAY)
+    val weekEnd = weekStart.plusDays(6)
+    val ymPrefix = YearMonth.from(today).toString()
+    val yearPrefix = "${today.year}-"
+
+    val filtered = list.filter { entry ->
+      when (period) {
+        SummaryPeriod.WEEK -> {
+          val d = runCatching { LocalDate.parse(entry.date) }.getOrNull()
+          d != null && !d.isBefore(weekStart) && !d.isAfter(weekEnd)
+        }
+        SummaryPeriod.MONTH -> entry.date.startsWith(ymPrefix)
+        SummaryPeriod.YEAR -> entry.date.startsWith(yearPrefix)
+      }
+    }
+
+    val total = filtered.sumOf { it.durationMinutes }
+    val before = filtered.filter { it.type == OvertimeType.BEFORE_SHIFT }.sumOf { it.durationMinutes }
+    val after = filtered.filter { it.type == OvertimeType.AFTER_SHIFT }.sumOf { it.durationMinutes }
+    val over100 = isOver100AnnualHours(list)
+    val totalEur = if (currentSchedule.hourlyRateEur > 0.0) {
+      filtered.sumOf {
+        OvertimeCalculator.calculatePortuguesePay(it, currentSchedule.hourlyRateEur, over100).totalEur
+      }
+    } else {
+      0.0
+    }
+    return PeriodSummary(total, before, after, totalEur)
   }
 
   fun isOver100AnnualHours(list: List<OvertimeEntry>): Boolean {
     val yearPrefix = "${LocalDate.now().year}-"
     val annualMinutes = list.filter { it.date.startsWith(yearPrefix) }.sumOf { it.durationMinutes }
     return annualMinutes > 6000
-  }
-
-  fun currentMonthTotalEur(list: List<OvertimeEntry>, currentSchedule: WorkSchedule): Double {
-    if (currentSchedule.hourlyRateEur <= 0.0) return 0.0
-    val ymPrefix = YearMonth.now().toString()
-    val over100 = isOver100AnnualHours(list)
-    return list
-      .filter { it.date.startsWith(ymPrefix) }
-      .sumOf { OvertimeCalculator.calculatePortuguesePay(it, currentSchedule.hourlyRateEur, over100).totalEur }
   }
 }

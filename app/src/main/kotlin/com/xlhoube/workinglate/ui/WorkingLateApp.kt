@@ -41,6 +41,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -139,11 +142,11 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
     }
   }
 
-  val (monthTotal, monthBefore, monthAfter) = remember(entries) {
-    vm.currentMonthTotals(entries)
+  var selectedPeriod by remember { mutableStateOf(SummaryPeriod.MONTH) }
+  val periodSummary = remember(entries, selectedPeriod, schedule) {
+    vm.periodTotals(entries, selectedPeriod, schedule)
   }
   val over100Annual = remember(entries) { vm.isOver100AnnualHours(entries) }
-  val monthTotalEur = remember(entries, schedule) { vm.currentMonthTotalEur(entries, schedule) }
 
   Scaffold(
     topBar = {
@@ -242,16 +245,43 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           Text("Registo Rápido")
         }
 
-        // Plain Monthly Summary
+        // Period Selector (Semana / Mês / Ano)
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+          SummaryPeriod.entries.forEachIndexed { index, period ->
+            SegmentedButton(
+              selected = selectedPeriod == period,
+              onClick = { selectedPeriod = period },
+              shape = SegmentedButtonDefaults.itemShape(
+                index = index,
+                count = SummaryPeriod.entries.size,
+              ),
+              label = { Text(period.labelPt) },
+            )
+          }
+        }
+
+        // Plain Period Summary
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          SummaryItem(label = "Mês", value = OvertimeCalculator.formatDuration(monthTotal))
-          SummaryItem(label = "Antes", value = OvertimeCalculator.formatDuration(monthBefore))
-          SummaryItem(label = "Depois", value = OvertimeCalculator.formatDuration(monthAfter))
+          SummaryItem(
+            label = selectedPeriod.labelPt,
+            value = OvertimeCalculator.formatDuration(periodSummary.totalMinutes),
+          )
+          SummaryItem(
+            label = "Antes",
+            value = OvertimeCalculator.formatDuration(periodSummary.beforeMinutes),
+          )
+          SummaryItem(
+            label = "Depois",
+            value = OvertimeCalculator.formatDuration(periodSummary.afterMinutes),
+          )
           if (schedule.hourlyRateEur > 0.0) {
-            SummaryItem(label = "Valor", value = OvertimeCalculator.formatEur(monthTotalEur))
+            SummaryItem(
+              label = "Valor",
+              value = OvertimeCalculator.formatEur(periodSummary.totalEur),
+            )
           }
         }
 
