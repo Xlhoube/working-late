@@ -71,6 +71,7 @@ import java.time.LocalTime
 @Composable
 fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
   val context = LocalContext.current
+  val hasScheduleConfigured by vm.hasScheduleConfigured.collectAsState()
   val schedule by vm.schedule.collectAsState()
   val entries by vm.entries.collectAsState()
   val filter by vm.selectedFilter.collectAsState()
@@ -80,6 +81,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
   val snackbarHostState = remember { SnackbarHostState() }
 
   var showScheduleDialog by remember { mutableStateOf(false) }
+  var pendingQuickPunchAfterSchedule by remember { mutableStateOf(false) }
   var showManualDialog by remember { mutableStateOf(false) }
   var showExportSheet by remember { mutableStateOf(false) }
   var quickSuggestion by remember { mutableStateOf<QuickPunchSuggestion?>(null) }
@@ -144,7 +146,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           Column {
             Text("Working Late", fontWeight = FontWeight.SemiBold)
             Text(
-              text = schedule.formattedRange(),
+              text = if (hasScheduleConfigured) schedule.formattedRange() else "Sem horário definido",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -187,7 +189,14 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Button(
-          onClick = { quickSuggestion = vm.evaluateQuickPunchNow() },
+          onClick = {
+            if (!hasScheduleConfigured) {
+              pendingQuickPunchAfterSchedule = true
+              showScheduleDialog = true
+            } else {
+              quickSuggestion = vm.evaluateQuickPunchNow()
+            }
+          },
           modifier = Modifier
             .fillMaxWidth()
             .height(48.dp),
@@ -340,10 +349,22 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
   if (showScheduleDialog) {
     ScheduleDialog(
       current = schedule,
-      onDismiss = { showScheduleDialog = false },
+      promptMessage = if (pendingQuickPunchAfterSchedule) {
+        "Define primeiro o teu horário de trabalho para usar o Registo Rápido."
+      } else {
+        null
+      },
+      onDismiss = {
+        showScheduleDialog = false
+        pendingQuickPunchAfterSchedule = false
+      },
       onSave = { updated ->
         vm.updateSchedule(updated)
         showScheduleDialog = false
+        if (pendingQuickPunchAfterSchedule) {
+          pendingQuickPunchAfterSchedule = false
+          quickSuggestion = vm.evaluateQuickPunchNow()
+        }
       },
     )
   }
@@ -691,6 +712,7 @@ private fun ManualEntryDialog(
 @Composable
 private fun ScheduleDialog(
   current: WorkSchedule,
+  promptMessage: String? = null,
   onDismiss: () -> Unit,
   onSave: (WorkSchedule) -> Unit,
 ) {
@@ -707,6 +729,13 @@ private fun ScheduleDialog(
     title = { Text("Horário de Trabalho", fontWeight = FontWeight.SemiBold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (promptMessage != null) {
+          Text(
+            text = promptMessage,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedTextField(
             value = startText,

@@ -31,6 +31,7 @@ enum class EntryFilter(val labelPt: String) {
 class OvertimeViewModel(application: Application) : AndroidViewModel(application) {
   private val repository = OvertimeRepository(application)
 
+  val hasScheduleConfigured: StateFlow<Boolean> = repository.hasScheduleConfigured
   val schedule: StateFlow<WorkSchedule> = repository.schedule
   val entries: StateFlow<List<OvertimeEntry>> = repository.entries
 

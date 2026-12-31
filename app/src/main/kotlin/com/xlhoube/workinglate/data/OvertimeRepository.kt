@@ -19,6 +19,9 @@ class OvertimeRepository(context: Context) {
     prettyPrint = false
   }
 
+  private val _hasScheduleConfigured = MutableStateFlow(prefs.contains(KEY_SCHEDULE))
+  val hasScheduleConfigured: StateFlow<Boolean> = _hasScheduleConfigured.asStateFlow()
+
   private val _schedule = MutableStateFlow(loadSchedule())
   val schedule: StateFlow<WorkSchedule> = _schedule.asStateFlow()
 
@@ -27,6 +30,7 @@ class OvertimeRepository(context: Context) {
 
   fun updateSchedule(newSchedule: WorkSchedule) {
     _schedule.value = newSchedule
+    _hasScheduleConfigured.value = true
     prefs.edit().putString(KEY_SCHEDULE, json.encodeToString(newSchedule)).apply()
   }
 
