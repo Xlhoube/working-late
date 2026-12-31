@@ -862,15 +862,19 @@ private fun ManualEntryDialog(
   val parsedDate = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
   val parsedStart = runCatching { LocalTime.parse(startText.trim(), OvertimeCalculator.timeFormatter) }.getOrNull()
   val parsedEnd = runCatching { LocalTime.parse(endText.trim(), OvertimeCalculator.timeFormatter) }.getOrNull()
+  val nationalHolidayName = remember(parsedDate) {
+    parsedDate?.let { com.xlhoube.workinglate.domain.PortugueseHolidays.holidayName(it) }
+  }
+  val effectiveHoliday = isHoliday || nationalHolidayName != null
 
-  val previewEntries = remember(parsedDate, parsedStart, parsedEnd, schedule, isHoliday) {
+  val previewEntries = remember(parsedDate, parsedStart, parsedEnd, schedule, effectiveHoliday) {
     if (parsedDate != null && parsedStart != null && parsedEnd != null) {
       OvertimeCalculator.calculateFromRange(
         date = parsedDate,
         start = parsedStart,
         end = parsedEnd,
         schedule = schedule,
-        isHoliday = isHoliday,
+        isHoliday = effectiveHoliday,
       )
     } else {
       emptyList()
@@ -910,10 +914,14 @@ private fun ManualEntryDialog(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
           Checkbox(
-            checked = isHoliday,
+            checked = effectiveHoliday,
+            enabled = nationalHolidayName == null,
             onCheckedChange = { isHoliday = it },
           )
-          Text("Dia feriado")
+          Text(
+            text = nationalHolidayName?.let { "Feriado: $it" } ?: "Dia feriado (ex.: municipal)",
+            style = MaterialTheme.typography.bodyMedium,
+          )
         }
 
         if (parsedDate == null || parsedStart == null || parsedEnd == null) {

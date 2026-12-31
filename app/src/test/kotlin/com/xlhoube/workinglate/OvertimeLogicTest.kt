@@ -220,4 +220,25 @@ class OvertimeLogicTest {
     assertEquals(35.0, pay.totalEur, 0.01)
     assertEquals("+50% / +100%", pay.percentageLabel)
   }
+
+  @Test
+  fun portugueseHolidays_detectsFixedAndMovableHolidays() {
+    // Fixed holidays
+    assertEquals("Dia da Liberdade", com.xlhoube.workinglate.domain.PortugueseHolidays.holidayName(LocalDate.of(2026, 4, 25)))
+    assertEquals("Natal", com.xlhoube.workinglate.domain.PortugueseHolidays.holidayName(LocalDate.of(2026, 12, 25)))
+    // Movable holidays in 2026 (Easter Sunday = April 5, 2026)
+    assertEquals("Sexta-feira Santa", com.xlhoube.workinglate.domain.PortugueseHolidays.holidayName(LocalDate.of(2026, 4, 3)))
+    assertEquals("Domingo de Páscoa", com.xlhoube.workinglate.domain.PortugueseHolidays.holidayName(LocalDate.of(2026, 4, 5)))
+    assertEquals("Corpo de Deus", com.xlhoube.workinglate.domain.PortugueseHolidays.holidayName(LocalDate.of(2026, 6, 4)))
+    // Auto-classified as HOLIDAY even when isHoliday = false
+    val corpoDeDeus = OvertimeCalculator.calculateFromRange(
+      date = LocalDate.of(2026, 6, 4), // Thursday
+      start = LocalTime.of(10, 0),
+      end = LocalTime.of(12, 0),
+      schedule = schedule,
+      isHoliday = false,
+    )
+    assertEquals(1, corpoDeDeus.size)
+    assertEquals(OvertimeType.HOLIDAY, corpoDeDeus[0].type)
+  }
 }
