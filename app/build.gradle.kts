@@ -4,7 +4,7 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
-val resolvedVersionName = (System.getenv("APP_VERSION_NAME") ?: "0.0.17").removePrefix("v")
+val resolvedVersionName = (System.getenv("APP_VERSION_NAME") ?: "0.0.18").removePrefix("v")
 val versionParts = resolvedVersionName.substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
 val resolvedVersionCode = (versionParts.getOrElse(0) { 1 } * 10000) +
   (versionParts.getOrElse(1) { 0 } * 100) +

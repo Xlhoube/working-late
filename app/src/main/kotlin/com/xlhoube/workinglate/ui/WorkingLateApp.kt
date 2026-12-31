@@ -95,6 +95,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
   val snackbarHostState = remember { SnackbarHostState() }
 
   var showScheduleDialog by remember { mutableStateOf(false) }
+  var showHourlyRateDialog by remember { mutableStateOf(false) }
   var showLawDialog by remember { mutableStateOf(false) }
   var showAgendaPicker by remember { mutableStateOf(false) }
   var selectedDateFilter by remember { mutableStateOf<String?>(null) }
@@ -194,6 +195,17 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
                 onClick = {
                   showMenu = false
                   showScheduleDialog = true
+                },
+              )
+              DropdownMenuItem(
+                text = {
+                  Text(
+                    if (schedule.hourlyRateEur > 0.0) "Editar valor da hora" else "Adicionar valor da hora"
+                  )
+                },
+                onClick = {
+                  showMenu = false
+                  showHourlyRateDialog = true
                 },
               )
               DropdownMenuItem(
@@ -490,6 +502,18 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           pendingQuickPunchAfterSchedule = false
           quickSuggestion = vm.evaluateQuickPunchNow()
         }
+      },
+    )
+  }
+
+  // Hourly Rate Dialog
+  if (showHourlyRateDialog) {
+    HourlyRateDialog(
+      current = schedule,
+      onDismiss = { showHourlyRateDialog = false },
+      onSave = { updated ->
+        vm.updateSchedule(updated)
+        showHourlyRateDialog = false
       },
     )
   }
@@ -1093,6 +1117,45 @@ private fun ScheduleDialog(
               )
             )
           }
+        },
+      ) {
+        Text("Guardar")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("Cancelar") }
+    },
+  )
+}
+
+@Composable
+private fun HourlyRateDialog(
+  current: WorkSchedule,
+  onDismiss: () -> Unit,
+  onSave: (WorkSchedule) -> Unit,
+) {
+  var rateText by remember {
+    mutableStateOf(if (current.hourlyRateEur > 0.0) current.hourlyRateEur.toString() else "")
+  }
+  val parsedRate = rateText.trim().replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0)
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Valor da Hora", fontWeight = FontWeight.SemiBold) },
+    text = {
+      CleanTextField(
+        value = rateText,
+        onValueChange = { rateText = it },
+        label = "Valor/hora normal (€)",
+        placeholder = "Ex.: 10.00",
+        modifier = Modifier.fillMaxWidth(),
+      )
+    },
+    confirmButton = {
+      Button(
+        enabled = rateText.isBlank() || parsedRate != null,
+        onClick = {
+          onSave(current.copy(hourlyRateEur = parsedRate ?: 0.0))
         },
       ) {
         Text("Guardar")
