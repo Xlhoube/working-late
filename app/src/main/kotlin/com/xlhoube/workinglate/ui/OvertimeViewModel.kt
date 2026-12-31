@@ -1,0 +1,133 @@
+package com.xlhoube.workinglate.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import com.xlhoube.workinglate.data.ExportImportManager
+import com.xlhoube.workinglate.data.OvertimeRepository
+import com.xlhoube.workinglate.domain.OvertimeCalculator
+import com.xlhoube.workinglate.domain.OvertimeEntry
+import com.xlhoube.workinglate.domain.OvertimeType
+import com.xlhoube.workinglate.domain.QuickPunchSuggestion
+import com.xlhoube.workinglate.domain.WorkSchedule
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class EntryFilter(val labelPt: String) {
+  ALL("Todos"),
+  BEFORE("Antes"),
+  AFTER("Depois"),
+  OFF_DAY("Folga"),
+}
+
+class OvertimeViewModel(application: Application) : AndroidViewModel(application) {
+  private val repository = OvertimeRepository(application)
+
+  val schedule: StateFlow<WorkSchedule> = repository.schedule
+  val entries: StateFlow<List<OvertimeEntry>> = repository.entries
+
+  private val _selectedFilter = MutableStateFlow(EntryFilter.ALL)
+  val selectedFilter: StateFlow<EntryFilter> = _selectedFilter.asStateFlow()
+
+  private val _statusMessage = MutableStateFlow<String?>(null)
+  val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+  fun setFilter(filter: EntryFilter) {
+    _selectedFilter.value = filter
+  }
+
+  fun clearStatusMessage() {
+    _statusMessage.value = null
+  }
+
+  fun evaluateQuickPunchNow(): QuickPunchSuggestion {
+    return OvertimeCalculator.evaluateQuickPunch(
+      nowDate = LocalDate.now(),
+      nowTime = LocalTime.now(),
+      schedule = schedule.value,
+    )
+  }
+
+  fun confirmQuickPunch(
+    suggestion: QuickPunchSuggestion.OvertimeDetected,
+    note: String = "",
+  ) {
+    val entry = OvertimeEntry(
+      date = suggestion.date.format(OvertimeCalculator.dateFormatter),
+      startTime = suggestion.startTime.format(OvertimeCalculator.timeFormatter),
+      endTime = suggestion.endTime.format(OvertimeCalculator.timeFormatter),
+      durationMinutes = suggestion.durationMinutes,
+      type = suggestion.type,
+      note = note.trim(),
+    )
+    repository.addEntries(listOf(entry))
+    _statusMessage.value =
+      "Registado: ${entry.type.labelPt} (${OvertimeCalculator.formatDuration(entry.durationMinutes)})"
+  }
+
+  fun addManualRange(
+    date: LocalDate,
+    start: LocalTime,
+    end: LocalTime,
+    note: String,
+  ): Boolean {
+    val calculated = OvertimeCalculator.calculateFromRange(
+      date = date,
+      start = start,
+      end = end,
+      schedule = schedule.value,
+      note = note,
+    )
+    if (calculated.isEmpty()) {
+      _statusMessage.value = "Esse intervalo está dentro do horário normal (${schedule.value.formattedRange()})."
+      return false
+    }
+    repository.addEntries(calculated)
+    val totalMins = calculated.sumOf { it.durationMinutes }
+    val summary = calculated.joinToString(" + ") { it.type.shortLabelPt }
+    _statusMessage.value = "Adicionado: $summary (${OvertimeCalculator.formatDuration(totalMins)})"
+    return true
+  }
+
+  fun deleteEntry(id: String) {
+    repository.deleteEntry(id)
+    _statusMessage.value = "Registo eliminado."
+  }
+
+  fun updateSchedule(newSchedule: WorkSchedule) {
+    repository.updateSchedule(newSchedule)
+    _statusMessage.value = "Horário atualizado: ${newSchedule.formattedRange()}"
+  }
+
+  fun buildCsvExport(): String = ExportImportManager.toCsv(entries.value)
+
+  fun buildJsonExport(): String = ExportImportManager.toJson(entries.value, schedule.value)
+
+  fun buildTextSummary(): String = ExportImportManager.toPlainTextSummary(entries.value, schedule.value)
+
+  fun importFromText(rawContent: String) {
+    runCatching {
+      val result = ExportImportManager.importContent(rawContent)
+      if (result.entries.isEmpty() && result.schedule == null) {
+        _statusMessage.value = "Nenhum registo válido encontrado no ficheiro."
+      } else {
+        repository.replaceOrMergeImported(result.entries, result.schedule)
+        _statusMessage.value = "Importados ${result.entries.size} registos com sucesso."
+      }
+    }.onFailure { err ->
+      _statusMessage.value = "Erro ao importar: ${err.message ?: "formato inválido"}"
+    }
+  }
+
+  fun currentMonthTotals(list: List<OvertimeEntry>): Triple<Int, Int, Int> {
+    val ymPrefix = YearMonth.now().toString() // YYYY-MM
+    val monthEntries = list.filter { it.date.startsWith(ymPrefix) }
+    val total = monthEntries.sumOf { it.durationMinutes }
+    val before = monthEntries.filter { it.type == OvertimeType.BEFORE_SHIFT }.sumOf { it.durationMinutes }
+    val after = monthEntries.filter { it.type == OvertimeType.AFTER_SHIFT }.sumOf { it.durationMinutes }
+    return Triple(total, before, after)
+  }
+}

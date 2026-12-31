@@ -1,0 +1,114 @@
+package com.xlhoube.workinglate
+
+import com.xlhoube.workinglate.data.ExportImportManager
+import com.xlhoube.workinglate.domain.OvertimeCalculator
+import com.xlhoube.workinglate.domain.OvertimeType
+import com.xlhoube.workinglate.domain.QuickPunchSuggestion
+import com.xlhoube.workinglate.domain.WorkSchedule
+import java.time.LocalDate
+import java.time.LocalTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OvertimeLogicTest {
+
+  private val schedule = WorkSchedule(startHour = 8, startMinute = 0, endHour = 18, endMinute = 0)
+  private val monday = LocalDate.of(2026, 12, 28) // Monday
+  private val saturday = LocalDate.of(2026, 12, 26) // Saturday
+
+  @Test
+  fun beforeShiftOvertime_isDetected() {
+    val entries = OvertimeCalculator.calculateFromRange(
+      date = monday,
+      start = LocalTime.of(7, 0),
+      end = LocalTime.of(8, 0),
+      schedule = schedule,
+    )
+    assertEquals(1, entries.size)
+    assertEquals(OvertimeType.BEFORE_SHIFT, entries[0].type)
+    assertEquals(60, entries[0].durationMinutes)
+  }
+
+  @Test
+  fun afterShiftOvertime_isDetected() {
+    val entries = OvertimeCalculator.calculateFromRange(
+      date = monday,
+      start = LocalTime.of(18, 0),
+      end = LocalTime.of(21, 0),
+      schedule = schedule,
+    )
+    assertEquals(1, entries.size)
+    assertEquals(OvertimeType.AFTER_SHIFT, entries[0].type)
+    assertEquals(180, entries[0].durationMinutes)
+  }
+
+  @Test
+  fun fullDayWithBeforeAndAfter_splitsIntoTwoEntries() {
+    val entries = OvertimeCalculator.calculateFromRange(
+      date = monday,
+      start = LocalTime.of(7, 0),
+      end = LocalTime.of(21, 0),
+      schedule = schedule,
+    )
+    assertEquals(2, entries.size)
+    assertEquals(OvertimeType.BEFORE_SHIFT, entries[0].type)
+    assertEquals(60, entries[0].durationMinutes)
+    assertEquals(OvertimeType.AFTER_SHIFT, entries[1].type)
+    assertEquals(180, entries[1].durationMinutes)
+  }
+
+  @Test
+  fun offDay_isClassifiedAsOffDay() {
+    val entries = OvertimeCalculator.calculateFromRange(
+      date = saturday,
+      start = LocalTime.of(10, 0),
+      end = LocalTime.of(13, 0),
+      schedule = schedule,
+    )
+    assertEquals(1, entries.size)
+    assertEquals(OvertimeType.OFF_DAY, entries[0].type)
+    assertEquals(180, entries[0].durationMinutes)
+  }
+
+  @Test
+  fun quickPunch_detectsBeforeAfterAndNormalShift() {
+    val before = OvertimeCalculator.evaluateQuickPunch(monday, LocalTime.of(7, 15), schedule)
+    assertTrue(before is QuickPunchSuggestion.OvertimeDetected)
+    before as QuickPunchSuggestion.OvertimeDetected
+    assertEquals(OvertimeType.BEFORE_SHIFT, before.type)
+    assertEquals(45, before.durationMinutes)
+
+    val after = OvertimeCalculator.evaluateQuickPunch(monday, LocalTime.of(21, 0), schedule)
+    assertTrue(after is QuickPunchSuggestion.OvertimeDetected)
+    after as QuickPunchSuggestion.OvertimeDetected
+    assertEquals(OvertimeType.AFTER_SHIFT, after.type)
+    assertEquals(180, after.durationMinutes)
+
+    val normal = OvertimeCalculator.evaluateQuickPunch(monday, LocalTime.of(14, 0), schedule)
+    assertTrue(normal is QuickPunchSuggestion.WithinNormalShift)
+  }
+
+  @Test
+  fun csvAndJsonExportImport_roundTrip() {
+    val entries = OvertimeCalculator.calculateFromRange(
+      date = monday,
+      start = LocalTime.of(7, 0),
+      end = LocalTime.of(21, 0),
+      schedule = schedule,
+      note = "Entrega, urgente",
+    )
+
+    val csv = ExportImportManager.toCsv(entries)
+    val csvImported = ExportImportManager.importContent(csv)
+    assertEquals(2, csvImported.entries.size)
+    assertEquals(OvertimeType.BEFORE_SHIFT, csvImported.entries[0].type)
+    assertEquals("Entrega, urgente", csvImported.entries[0].note)
+    assertEquals(OvertimeType.AFTER_SHIFT, csvImported.entries[1].type)
+
+    val json = ExportImportManager.toJson(entries, schedule)
+    val jsonImported = ExportImportManager.importContent(json)
+    assertEquals(2, jsonImported.entries.size)
+    assertEquals(schedule, jsonImported.schedule)
+  }
+}
