@@ -23,11 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +52,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,8 +73,10 @@ import com.xlhoube.workinglate.domain.OvertimeType
 import com.xlhoube.workinglate.domain.QuickPunchSuggestion
 import com.xlhoube.workinglate.domain.WorkSchedule
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,7 +85,6 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
   val hasScheduleConfigured by vm.hasScheduleConfigured.collectAsState()
   val schedule by vm.schedule.collectAsState()
   val entries by vm.entries.collectAsState()
-  val filter by vm.selectedFilter.collectAsState()
   val statusMessage by vm.statusMessage.collectAsState()
   val availableUpdate by vm.availableUpdate.collectAsState()
   val isDownloadingUpdate by vm.isDownloadingUpdate.collectAsState()
@@ -88,6 +93,8 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
 
   var showScheduleDialog by remember { mutableStateOf(false) }
   var showLawDialog by remember { mutableStateOf(false) }
+  var showAgendaPicker by remember { mutableStateOf(false) }
+  var selectedDateFilter by remember { mutableStateOf<String?>(null) }
   var pendingQuickPunchAfterSchedule by remember { mutableStateOf(false) }
   var showManualDialog by remember { mutableStateOf(false) }
   var showExportSheet by remember { mutableStateOf(false) }
@@ -133,14 +140,9 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
     }
   }
 
-  val filteredEntries = remember(entries, filter) {
-    when (filter) {
-      EntryFilter.ALL -> entries
-      EntryFilter.BEFORE -> entries.filter { it.type == OvertimeType.BEFORE_SHIFT }
-      EntryFilter.AFTER -> entries.filter { it.type == OvertimeType.AFTER_SHIFT }
-      EntryFilter.OFF_DAY -> entries.filter { it.type == OvertimeType.OFF_DAY }
-      EntryFilter.HOLIDAY -> entries.filter { it.type == OvertimeType.HOLIDAY }
-    }
+  val filteredEntries = remember(entries, selectedDateFilter) {
+    val date = selectedDateFilter
+    if (date == null) entries else entries.filter { it.date == date }
   }
 
   var selectedPeriod by remember { mutableStateOf(SummaryPeriod.MONTH) }
@@ -300,14 +302,28 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           }
         }
 
-        // Filter Chips
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          items(EntryFilter.entries) { item ->
-            FilterChip(
-              selected = filter == item,
-              onClick = { vm.setFilter(item) },
-              label = { Text(item.labelPt) },
+        // Agenda Date Search
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          OutlinedButton(
+            onClick = { showAgendaPicker = true },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Default.CalendarToday,
+              contentDescription = null,
+              modifier = Modifier.padding(end = 8.dp),
             )
+            Text(selectedDateFilter?.let { "Dia: $it" } ?: "Agenda: Pesquisar dia")
+          }
+          if (selectedDateFilter != null) {
+            TextButton(onClick = { selectedDateFilter = null }) {
+              Text("Limpar")
+            }
           }
         }
       }
@@ -323,7 +339,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
           contentAlignment = Alignment.Center,
         ) {
           Text(
-            text = "Sem registos.",
+            text = selectedDateFilter?.let { "Sem registos para $it." } ?: "Sem registos.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -468,6 +484,38 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
         showLawDialog = false
       },
     )
+  }
+
+  // Agenda Date Picker Dialog
+  if (showAgendaPicker) {
+    val initialMillis = remember(selectedDateFilter) {
+      val date = selectedDateFilter?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+      date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    }
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+    DatePickerDialog(
+      onDismissRequest = { showAgendaPicker = false },
+      confirmButton = {
+        Button(
+          onClick = {
+            datePickerState.selectedDateMillis?.let { millis ->
+              val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+              selectedDateFilter = picked.format(OvertimeCalculator.dateFormatter)
+            }
+            showAgendaPicker = false
+          }
+        ) {
+          Text("Pesquisar")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showAgendaPicker = false }) {
+          Text("Cancelar")
+        }
+      },
+    ) {
+      DatePicker(state = datePickerState)
+    }
   }
 
   // Export / Import Sheet
