@@ -26,6 +26,7 @@ enum class EntryFilter(val labelPt: String) {
   BEFORE("Antes"),
   AFTER("Depois"),
   OFF_DAY("Folga"),
+  HOLIDAY("Feriado"),
 }
 
 class OvertimeViewModel(application: Application) : AndroidViewModel(application) {
@@ -90,24 +91,27 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
     _statusMessage.value = null
   }
 
-  fun evaluateQuickPunchNow(): QuickPunchSuggestion {
+  fun evaluateQuickPunchNow(isHoliday: Boolean = false): QuickPunchSuggestion {
     return OvertimeCalculator.evaluateQuickPunch(
       nowDate = LocalDate.now(),
       nowTime = LocalTime.now(),
       schedule = schedule.value,
+      isHoliday = isHoliday,
     )
   }
 
   fun confirmQuickPunch(
     suggestion: QuickPunchSuggestion.OvertimeDetected,
     note: String = "",
+    isHoliday: Boolean = false,
   ) {
+    val finalType = if (isHoliday) OvertimeType.HOLIDAY else suggestion.type
     val entry = OvertimeEntry(
       date = suggestion.date.format(OvertimeCalculator.dateFormatter),
       startTime = suggestion.startTime.format(OvertimeCalculator.timeFormatter),
       endTime = suggestion.endTime.format(OvertimeCalculator.timeFormatter),
       durationMinutes = suggestion.durationMinutes,
-      type = suggestion.type,
+      type = finalType,
       note = note.trim(),
     )
     repository.addEntries(listOf(entry))
@@ -120,6 +124,7 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
     start: LocalTime,
     end: LocalTime,
     note: String,
+    isHoliday: Boolean = false,
   ): Boolean {
     val calculated = OvertimeCalculator.calculateFromRange(
       date = date,
@@ -127,6 +132,7 @@ class OvertimeViewModel(application: Application) : AndroidViewModel(application
       end = end,
       schedule = schedule.value,
       note = note,
+      isHoliday = isHoliday,
     )
     if (calculated.isEmpty()) {
       _statusMessage.value = "Esse intervalo está dentro do horário normal (${schedule.value.formattedRange()})."

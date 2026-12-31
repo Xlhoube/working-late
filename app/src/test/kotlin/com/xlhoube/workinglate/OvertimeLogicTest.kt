@@ -142,4 +142,23 @@ class OvertimeLogicTest {
       info?.downloadUrl,
     )
   }
+
+  @Test
+  fun holiday_isClassifiedAsHoliday() {
+    val entries = OvertimeCalculator.calculateFromRange(
+      date = monday,
+      start = LocalTime.of(9, 0),
+      end = LocalTime.of(13, 0),
+      schedule = schedule,
+      isHoliday = true,
+    )
+    assertEquals(1, entries.size)
+    assertEquals(OvertimeType.HOLIDAY, entries[0].type)
+    assertEquals(240, entries[0].durationMinutes)
+
+    val quick = OvertimeCalculator.evaluateQuickPunch(monday, LocalTime.of(14, 0), schedule, isHoliday = true)
+    assertTrue(quick is QuickPunchSuggestion.OvertimeDetected)
+    quick as QuickPunchSuggestion.OvertimeDetected
+    assertEquals(OvertimeType.HOLIDAY, quick.type)
+  }
 }

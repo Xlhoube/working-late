@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -133,6 +134,7 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
       EntryFilter.BEFORE -> entries.filter { it.type == OvertimeType.BEFORE_SHIFT }
       EntryFilter.AFTER -> entries.filter { it.type == OvertimeType.AFTER_SHIFT }
       EntryFilter.OFF_DAY -> entries.filter { it.type == OvertimeType.OFF_DAY }
+      EntryFilter.HOLIDAY -> entries.filter { it.type == OvertimeType.HOLIDAY }
     }
   }
 
@@ -320,9 +322,12 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
     QuickPunchDialog(
       suggestion = suggestion,
       onDismiss = { quickSuggestion = null },
-      onConfirmOvertime = { detected, note ->
-        vm.confirmQuickPunch(detected, note)
+      onConfirmOvertime = { detected, note, isHoliday ->
+        vm.confirmQuickPunch(detected, note, isHoliday)
         quickSuggestion = null
+      },
+      onMarkTodayAsHoliday = {
+        quickSuggestion = vm.evaluateQuickPunchNow(isHoliday = true)
       },
       onChooseManualBefore = {
         quickSuggestion = null
@@ -346,8 +351,8 @@ fun WorkingLateApp(vm: OvertimeViewModel = viewModel()) {
       initialStart = manualPrefillStart,
       initialEnd = manualPrefillEnd,
       onDismiss = { showManualDialog = false },
-      onSave = { date, start, end, note ->
-        if (vm.addManualRange(date, start, end, note)) {
+      onSave = { date, start, end, note, isHoliday ->
+        if (vm.addManualRange(date, start, end, note, isHoliday)) {
           showManualDialog = false
         }
       },
@@ -549,16 +554,23 @@ private fun OvertimeEntryRow(entry: OvertimeEntry, onDelete: () -> Unit) {
 private fun QuickPunchDialog(
   suggestion: QuickPunchSuggestion,
   onDismiss: () -> Unit,
-  onConfirmOvertime: (QuickPunchSuggestion.OvertimeDetected, String) -> Unit,
+  onConfirmOvertime: (QuickPunchSuggestion.OvertimeDetected, String, Boolean) -> Unit,
+  onMarkTodayAsHoliday: () -> Unit,
   onChooseManualBefore: () -> Unit,
   onChooseManualAfter: () -> Unit,
 ) {
   when (suggestion) {
     is QuickPunchSuggestion.OvertimeDetected -> {
       var note by remember { mutableStateOf("") }
+      var isHoliday by remember(suggestion) { mutableStateOf(suggestion.type == OvertimeType.HOLIDAY) }
       AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(suggestion.type.labelPt, fontWeight = FontWeight.SemiBold) },
+        title = {
+          Text(
+            text = if (isHoliday) OvertimeType.HOLIDAY.labelPt else suggestion.type.labelPt,
+            fontWeight = FontWeight.SemiBold,
+          )
+        },
         text = {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -567,6 +579,13 @@ private fun QuickPunchDialog(
               } (${OvertimeCalculator.formatDuration(suggestion.durationMinutes)})",
               fontWeight = FontWeight.Medium,
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Checkbox(
+                checked = isHoliday,
+                onCheckedChange = { isHoliday = it },
+              )
+              Text("Dia feriado")
+            }
             OutlinedTextField(
               value = note,
               onValueChange = { note = it },
@@ -577,7 +596,7 @@ private fun QuickPunchDialog(
           }
         },
         confirmButton = {
-          Button(onClick = { onConfirmOvertime(suggestion, note) }) {
+          Button(onClick = { onConfirmOvertime(suggestion, note, isHoliday) }) {
             Text("Registar")
           }
         },
@@ -592,9 +611,18 @@ private fun QuickPunchDialog(
         onDismissRequest = onDismiss,
         title = { Text("Horário normal") },
         text = {
-          Text(
-            "São ${suggestion.currentTime.format(OvertimeCalculator.timeFormatter)} (horário: ${suggestion.schedule.formattedRange()}). Queres registar manualmente?"
-          )
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+              "São ${suggestion.currentTime.format(OvertimeCalculator.timeFormatter)} (horário: ${suggestion.schedule.formattedRange()})."
+            )
+            OutlinedButton(
+              onClick = onMarkTodayAsHoliday,
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(8.dp),
+            ) {
+              Text("Hoje é feriado")
+            }
+          }
         },
         confirmButton = {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -616,20 +644,27 @@ private fun ManualEntryDialog(
   initialStart: String,
   initialEnd: String,
   onDismiss: () -> Unit,
-  onSave: (LocalDate, LocalTime, LocalTime, String) -> Unit,
+  onSave: (LocalDate, LocalTime, LocalTime, String, Boolean) -> Unit,
 ) {
   var dateText by remember { mutableStateOf(LocalDate.now().toString()) }
   var startText by remember { mutableStateOf(initialStart) }
   var endText by remember { mutableStateOf(initialEnd) }
   var note by remember { mutableStateOf("") }
+  var isHoliday by remember { mutableStateOf(false) }
 
   val parsedDate = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
   val parsedStart = runCatching { LocalTime.parse(startText.trim(), OvertimeCalculator.timeFormatter) }.getOrNull()
   val parsedEnd = runCatching { LocalTime.parse(endText.trim(), OvertimeCalculator.timeFormatter) }.getOrNull()
 
-  val previewEntries = remember(parsedDate, parsedStart, parsedEnd, schedule) {
+  val previewEntries = remember(parsedDate, parsedStart, parsedEnd, schedule, isHoliday) {
     if (parsedDate != null && parsedStart != null && parsedEnd != null) {
-      OvertimeCalculator.calculateFromRange(parsedDate, parsedStart, parsedEnd, schedule)
+      OvertimeCalculator.calculateFromRange(
+        date = parsedDate,
+        start = parsedStart,
+        end = parsedEnd,
+        schedule = schedule,
+        isHoliday = isHoliday,
+      )
     } else {
       emptyList()
     }
@@ -662,6 +697,13 @@ private fun ManualEntryDialog(
             singleLine = true,
             modifier = Modifier.weight(1f),
           )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Checkbox(
+            checked = isHoliday,
+            onCheckedChange = { isHoliday = it },
+          )
+          Text("Dia feriado")
         }
         OutlinedTextField(
           value = note,
@@ -705,7 +747,7 @@ private fun ManualEntryDialog(
         enabled = parsedDate != null && parsedStart != null && parsedEnd != null && previewEntries.isNotEmpty(),
         onClick = {
           if (parsedDate != null && parsedStart != null && parsedEnd != null) {
-            onSave(parsedDate, parsedStart, parsedEnd, note)
+            onSave(parsedDate, parsedStart, parsedEnd, note, isHoliday)
           }
         },
       ) {

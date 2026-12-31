@@ -73,6 +73,7 @@ object ExportImportManager {
     val beforeMins = entries.filter { it.type == OvertimeType.BEFORE_SHIFT }.sumOf { it.durationMinutes }
     val afterMins = entries.filter { it.type == OvertimeType.AFTER_SHIFT }.sumOf { it.durationMinutes }
     val offDayMins = entries.filter { it.type == OvertimeType.OFF_DAY }.sumOf { it.durationMinutes }
+    val holidayMins = entries.filter { it.type == OvertimeType.HOLIDAY }.sumOf { it.durationMinutes }
 
     return buildString {
       appendLine("Working Late — Resumo de Horas Extras")
@@ -82,6 +83,9 @@ object ExportImportManager {
       appendLine("• Depois do horário: ${OvertimeCalculator.formatDuration(afterMins)}")
       if (offDayMins > 0) {
         appendLine("• Dias de folga: ${OvertimeCalculator.formatDuration(offDayMins)}")
+      }
+      if (holidayMins > 0) {
+        appendLine("• Feriados: ${OvertimeCalculator.formatDuration(holidayMins)}")
       }
       appendLine()
       entries.forEach { e ->
@@ -178,6 +182,7 @@ object ExportImportManager {
     val l = (label ?: code).orEmpty().lowercase()
     return when {
       "antes" in l || "before" in l -> OvertimeType.BEFORE_SHIFT
+      "feriado" in l || "holiday" in l -> OvertimeType.HOLIDAY
       "folga" in l || "off" in l -> OvertimeType.OFF_DAY
       else -> OvertimeType.AFTER_SHIFT
     }

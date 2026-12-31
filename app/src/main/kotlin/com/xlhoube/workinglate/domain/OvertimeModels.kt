@@ -13,6 +13,7 @@ enum class OvertimeType(val labelPt: String, val shortLabelPt: String) {
   BEFORE_SHIFT("Antes do horário", "Antes"),
   AFTER_SHIFT("Depois do horário", "Depois"),
   OFF_DAY("Dia de folga", "Folga"),
+  HOLIDAY("Feriado", "Feriado"),
 }
 
 @Serializable
@@ -85,13 +86,7 @@ object OvertimeCalculator {
 
   /**
    * Splits a worked interval [start, end] on [date] into 0, 1, or 2 overtime entries
-   * relative to [schedule].
-   *
-   * Example (schedule 08:00 - 18:00):
-   * - 07:00 to 08:00 -> 1 entry: BEFORE_SHIFT (60 min)
-   * - 18:00 to 21:00 -> 1 entry: AFTER_SHIFT (180 min)
-   * - 07:00 to 21:00 -> 2 entries: BEFORE_SHIFT (07:00-08:00, 60 min) & AFTER_SHIFT (18:00-21:00, 180 min)
-   * - 09:00 to 17:00 -> 0 entries (within normal shift)
+   * relative to [schedule]. If [isHoliday] is true, the entire interval is classified as HOLIDAY.
    */
   fun calculateFromRange(
     date: LocalDate,
@@ -99,12 +94,13 @@ object OvertimeCalculator {
     end: LocalTime,
     schedule: WorkSchedule,
     note: String = "",
+    isHoliday: Boolean = false,
   ): List<OvertimeEntry> {
     if (!end.isAfter(start)) return emptyList()
 
     val dateStr = date.format(dateFormatter)
 
-    if (!schedule.isWorkDay(date)) {
+    if (isHoliday || !schedule.isWorkDay(date)) {
       val minutes = ChronoUnit.MINUTES.between(start, end).toInt()
       if (minutes <= 0) return emptyList()
       return listOf(
@@ -113,7 +109,7 @@ object OvertimeCalculator {
           startTime = start.format(timeFormatter),
           endTime = end.format(timeFormatter),
           durationMinutes = minutes,
-          type = OvertimeType.OFF_DAY,
+          type = if (isHoliday) OvertimeType.HOLIDAY else OvertimeType.OFF_DAY,
           note = note.trim(),
         )
       )
@@ -164,27 +160,27 @@ object OvertimeCalculator {
 
   /**
    * Evaluates the current date/time for the Quick Log ("Registo Rápido") button.
-   * Automatically determines whether the current time is BEFORE_SHIFT, AFTER_SHIFT,
-   * OFF_DAY, or inside normal working hours.
    */
   fun evaluateQuickPunch(
     nowDate: LocalDate,
     nowTime: LocalTime,
     schedule: WorkSchedule,
+    isHoliday: Boolean = false,
   ): QuickPunchSuggestion {
     val cleanNow = nowTime.truncatedTo(ChronoUnit.MINUTES)
 
-    if (!schedule.isWorkDay(nowDate)) {
+    if (isHoliday || !schedule.isWorkDay(nowDate)) {
       val defaultStart = cleanNow.minusHours(1).let { if (it.isAfter(cleanNow)) LocalTime.MIDNIGHT else it }
       val mins = ChronoUnit.MINUTES.between(defaultStart, cleanNow).toInt().coerceAtLeast(15)
+      val type = if (isHoliday) OvertimeType.HOLIDAY else OvertimeType.OFF_DAY
       return QuickPunchSuggestion.OvertimeDetected(
         date = nowDate,
         startTime = defaultStart,
         endTime = cleanNow,
         durationMinutes = mins,
-        type = OvertimeType.OFF_DAY,
-        headline = "Dia de folga detetado",
-        detail = "Hoje não faz parte do teu horário normal. Podes registar este período como hora extra de folga.",
+        type = type,
+        headline = if (isHoliday) "Feriado" else "Dia de folga",
+        detail = if (isHoliday) "Registo em dia de feriado." else "Hoje não faz parte do teu horário normal.",
       )
     }
 
